@@ -22,10 +22,11 @@ export async function listDashPacks() {
   await requireAdmin();
   const packs = await q<DashPack>(
     `select id, name, slug, validity_start_date, validity_end_date, order_deadline, delivery_deadline, billing_deadline
-       from jc.pack where pack_version = 3 and exists (select 1 from jc.operation_packs op where op.pack_id = pack.id)
+       from jc.pack where pack_version = 3
       order by validity_start_date desc nulls last, id desc`);
   const t = today();
-  return { packs, current: packs.filter((p) => p.validity_start_date <= t && p.validity_end_date >= t), today: t };
+  // Campagnes affichées par défaut : en cours ET à venir (pas encore ouvertes), même sans opération.
+  return { packs, current: packs.filter((p) => !p.validity_end_date || p.validity_end_date >= t).reverse(), today: t };
 }
 
 export async function getPackDashboard(pack: DashPack) {

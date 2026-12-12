@@ -28,15 +28,21 @@ function Remaining({ start, end, today }: { start: string; end: string | null; t
 
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
-async function PackBlock({ pack, today, first }: { pack: DashPack; today: string; first: boolean }) {
+function stateOf(pack: DashPack, today: string) {
+  if (pack.validity_end_date && pack.validity_end_date < today) return "Campagne terminée";
+  if (pack.validity_start_date && pack.validity_start_date > today) return "Campagne à venir";
+  return "Campagne en cours";
+}
+
+async function PackBlock({ pack, today }: { pack: DashPack; today: string }) {
   const ops = await getPackDashboard(pack);
   return (
     <section className="mb-6 bg-white">
-      {first && <Band>{pack.validity_end_date >= today ? "Campagne en cours" : "Campagne terminée"}</Band>}
+      <Band>{stateOf(pack, today)}</Band>
       <div className="px-10 pt-10 pb-12">
         <span className="badge-red">{pack.name}</span>
         <span className="ml-4 text-[14px] text-gray-500">du {fmtDate(pack.validity_start_date)} au {fmtDate(pack.validity_end_date)}</span>
-        {!ops.length && <p className="mt-6 text-gray-500">Aucune opération dans cette campagne.</p>}
+        {!ops.length && <p className="mt-6 text-gray-600">Aucune opération dans cette campagne pour l&apos;instant. <Link href={`/catalogue/campagnes/${pack.id}/operations`} className="text-brand underline">Ajouter une opération</Link></p>}
         {ops.map((d) => {
           const steps = [
             { k: "1", icon: <FaCubes />, t: "COMMANDE", phase: "Collecte des Commandes", end: pack.order_deadline, part: "ayant passé commande", v: d.s1 },
@@ -109,14 +115,14 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ campagne?: 
       <form className="mb-5 flex flex-wrap items-center gap-3 bg-white px-10 py-5 text-[14px]">
         <label htmlFor="campagne">Campagne affichée :</label>
         <select id="campagne" name="campagne" defaultValue={campagne ?? ""} className="input w-[420px] py-2">
-          <option value="">{current.length ? "Campagnes en cours" : "Dernière campagne"}</option>
+          <option value="">{current.length ? "Campagnes en cours et à venir" : "Dernière campagne"}</option>
           {packs.map((p) => <option key={p.id} value={p.id}>{p.name} ({fmtDate(p.validity_start_date)} – {fmtDate(p.validity_end_date)})</option>)}
         </select>
         <button className="btn-outline px-4 py-2 text-[14px]">Afficher</button>
         {!current.length && !campagne && <span className="text-gray-500">Aucune campagne en cours : affichage de la plus récente.</span>}
       </form>
       {!chosen.length && <p className="bg-white p-8">Aucune campagne.</p>}
-      {chosen.map((p, i) => <PackBlock key={p.id} pack={p} today={today} first={i === 0} />)}
+      {chosen.map((p) => <PackBlock key={p.id} pack={p} today={today} />)}
     </>
   );
 }
