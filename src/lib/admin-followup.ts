@@ -4,7 +4,7 @@ import { q } from "./jc";
 import { getOperations, stepStatus, type Billing, type Delivery, type Line, type Order, type Pack, type Steps, type Store } from "./commande";
 
 export type MemberFollowup = {
-  user_id: number; civility: string | null; name: string; surnames: string; code: string; email: string | null; phone: string | null; mobile: string | null;
+  user_id: number; civility: string | null; name: string; surnames: string; code: string; email: string | null; phone: string | null; mobile: string | null; version: string | null;
   stores: string; pack_slug: string;
   deliveries: (Delivery & { point: string; op: string })[]; billings: (Billing & { company: string })[]; order: Order | null; steps: Steps;
   /** quantités et montant de l'opération suivie */
@@ -27,19 +27,21 @@ export function stepLabel(m: MemberFollowup, done: boolean) {
 }
 
 /** Suivi d'une opération : pour chaque adhérent ciblé, état de sa commande sur la campagne. */
-export async function getFollowup(slug: string) {
+export async function getFollowup(slug: string, packId?: number) {
   await requireAdmin();
   const [op] = await q<{ id: number; name: string; slug: string }>(`select id, name, slug from jc.operations where slug = $1`, [slug]);
   if (!op) return null;
   const [pack] = await q<Pack>(
     `select p.id, p.name, p.slug, p.description, p.description_step1, p.validity_start_date, p.validity_end_date, p.order_deadline,
             p.delivery_deadline, p.billing_deadline, p.operation_category
-       from jc.pack p join jc.operation_packs op on op.pack_id = p.id where op.operation_id = $1 order by p.id desc limit 1`, [op.id]);
+       from jc.pack p join jc.operation_packs op on op.pack_id = p.id where op.operation_id = $1 and ($2::bigint is null or p.id = $2)
+      order by p.id desc limit 1`, [op.id, packId ?? null]);
   if (!pack) return { op, pack: null, members: [] as MemberFollowup[] };
 
   const ops = await getOperations(pack.id);
-  const members = await q<{ id: number; civility: string | null; name: string; surnames: string; code: string; email: string | null; phone: string | null; mobile: string | null }>(
-    `select u.id, c.short_label civility, u.name, u.surnames, u.adherent_code code, u.email, u.phone_number phone, u.cellphone mobile from jc.pack_user pu join jc."user" u on u.id = pu.user_id
+  const members = await q<{ id: number; civility: string | null; name: string; surnames: string; code: string; email: string | null; phone: string | null; mobile: string | null; version: string | null }>(
+    `select u.id, c.short_label civility, u.name, u.surnames, u.adherent_code code, u.email, u.phone_number phone, u.cellphone mobile, cv.name version
+       from jc.pack_user pu join jc."user" u on u.id = pu.user_id left join jc.catalog_version cv on cv.id = u.catalog_version_id
        left join jc.civility c on c.id = u.civility_id where pu.pack_id = $1 order by u.name, u.surnames`, [pack.id]);
   const stores = await q<Store & { user_id: number; zip_code: string | null }>(
     `select uc.user_id, s.id, s.code, s.name, s.city, s.company_id, s.zip_code from jc.stores s join jc.user_company uc on uc.company_id = s.company_id
@@ -73,7 +75,7 @@ export async function getFollowup(slug: string) {
     const steps = stepStatus(order, myStores, ops, myDel, myBill);
     const mine = order?.lines.filter((l) => l.operation_id === op.id && !l.no_order) ?? [];
     return {
-      user_id: m.id, civility: m.civility, name: m.name, surnames: m.surnames, code: m.code, email: m.email, phone: m.phone, mobile: m.mobile,
+      user_id: m.id, civility: m.civility, name: m.name, surnames: m.surnames, code: m.code, email: m.email, phone: m.phone, mobile: m.mobile, version: m.version,
       pack_slug: pack.slug, deliveries: myDel, billings: myBill,
       stores: myStores.map((s) => `${s.name}${s.zip_code ? ` (${s.zip_code.slice(0, 2)})` : ""}`).join(", "),
       order, steps, updated_at: o?.updated_at ?? null,

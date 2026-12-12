@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { sealData, unsealData } from "iron-session";
 
 export const SESSION_COOKIE = "mx_session";
@@ -14,6 +15,7 @@ function secret() {
 }
 
 export async function readSession(): Promise<Session | null> {
+  await connection(); // la session dépend de la requête et de l'heure : jamais de pré-rendu
   const raw = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!raw) return null;
   try {
