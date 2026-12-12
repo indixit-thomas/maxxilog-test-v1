@@ -1,13 +1,5 @@
-import { sql } from "drizzle-orm";
-import { db } from "@/db";
 import { toCsv } from "@/lib/csv";
 import { readSession } from "@/lib/session";
-
-const QUERIES: Record<string, () => ReturnType<typeof sql>> = {
-  magasins: () => sql`select code, siret, denomination, adresse, code_postal, ville, telephone, fax from magasins order by code`,
-  societes: () => sql`select code, nom, siret from societes order by code`,
-  adherents: () => sql`select code id_adherent, civilite, nom, prenoms, email, mobile, telephone, zone, optin_mail, optin_sms, actif from adherents order by code`,
-};
 
 export async function GET(req: Request, ctx: RouteContext<"/api/export/[slug]">) {
   const session = await readSession();
@@ -25,8 +17,11 @@ export async function GET(req: Request, ctx: RouteContext<"/api/export/[slug]">)
     const rows = (await listDevis()).map((r) => ({ "Code Mag": r.code, "Nom Mag": r.name, "Tarif 1 palette": r.t1, "Tarif 2 palettes": r.t2, "Tarif 3 palettes": r.t3, "Tarif 4 palettes et plus": r.t4 }));
     return new Response(toCsv(rows), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="devis-transport.csv"' } });
   }
+  const { getEntity, exportRows } = await import("@/lib/referentiel");
+  const ent = getEntity(slug);
+  if (ent) return new Response(toCsv(await exportRows(ent)), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${slug}.csv"` } });
   const etape = new URL(req.url).searchParams.get("etape") ?? "1";
-  if (!QUERIES[slug]) {
+  {
     const { getFollowup, status1, stepLabel } = await import("@/lib/admin-followup");
     const f = await getFollowup(slug);
     if (!f) return new Response("Opération introuvable", { status: 404 });
@@ -40,8 +35,4 @@ export async function GET(req: Request, ctx: RouteContext<"/api/export/[slug]">)
       "Montant HT": m.amount, Statut: status1(m), "Dernière modification": m.updated_at }));
     return new Response(toCsv(rows), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${slug}-etape${etape}.csv"` } });
   }
-  const { rows } = await db.execute(QUERIES[slug]());
-  return new Response(toCsv(rows as Record<string, unknown>[]), {
-    headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${slug}.csv"` },
-  });
 }
