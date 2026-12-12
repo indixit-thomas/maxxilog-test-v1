@@ -11,7 +11,8 @@ export async function startActAs(form: FormData) {
   const [u] = await q(`select id from jc."user" where id = $1 and roles like '%ROLE_MEMBER%' and is_active`, [id]);
   if (!u) redirect("/utilisateurs/espace-adherent");
   await setActAs(id);
-  redirect("/espace");
+  const next = String(form.get("next") ?? "");
+  redirect(/^\/espace(\/[a-z0-9\-\/]*)?$/i.test(next) ? next : "/espace");
 }
 
 export async function stopActAs() {

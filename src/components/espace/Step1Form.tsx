@@ -62,7 +62,7 @@ export function Step1Form(props: {
                 const reps = repiquages[String(s.id)] ?? [];
                 const qty = num(c.qs) + num(c.qp) + num(c.qo);
                 const rep = reps.find((r) => String(r.id) === c.rep);
-                const warn = !c.no && rep?.min_checked && o.min_by_repiquage && qty > 0 && qty < o.min_by_repiquage;
+                const warn = !c.no && !!rep?.min_checked && !!o.min_by_repiquage && qty > 0 && qty < o.min_by_repiquage;
                 const qtyInput = (field: "qs" | "qp" | "qo") => (
                   <input name={`${field}_${k}`} inputMode="numeric" value={c[field]} disabled={dis || c.no}
                     onChange={(e) => set(k, { [field]: e.target.value.replace(/[^\d]/g, "") })}

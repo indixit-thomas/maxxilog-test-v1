@@ -26,15 +26,22 @@ export async function GET(req: Request, ctx: RouteContext<"/api/export/[slug]">)
     return new Response(toCsv(rows), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="devis-transport.csv"' } });
   }
   const etape = new URL(req.url).searchParams.get("etape") ?? "1";
-  const q = QUERIES[slug]?.() ?? sql`
-    select a.code id_adherent, a.civilite, a.nom, a.prenoms, a.email, a.mobile, a.telephone, m.code code_magasin, m.denomination magasin,
-      o.slug operation, c.version, c.qte_magasin, c.qte_zone_primaire, c.qte_zone_totale, c.statut,
-      c.livraison_ok, c.facturation_ok, c.devis_ok, c.updated_at
-    from commandes c join adherents a on a.id = c.adherent_id join magasins m on m.id = c.magasin_id join operations o on o.id = c.operation_id
-    where o.slug = ${slug} order by a.nom`;
-  const { rows } = await db.execute(q);
-  const name = QUERIES[slug] ? slug : `${slug}-etape${etape}`;
+  if (!QUERIES[slug]) {
+    const { getFollowup, status1, stepLabel } = await import("@/lib/admin-followup");
+    const f = await getFollowup(slug);
+    if (!f) return new Response("Opération introuvable", { status: 404 });
+    const base = (m: (typeof f.members)[number]) => ({ "Id adhérent": m.code, Civilité: m.civility, Nom: m.name, "Prénoms": m.surnames, "E-mail": m.email,
+      Mobile: m.mobile, "Téléphone": m.phone, Magasins: m.stores });
+    let rows: Record<string, unknown>[];
+    if (etape === "2") rows = f.members.flatMap((m) => m.deliveries.map((d) => ({ ...base(m), "Opération": d.op, Type: d.type, "Lieu de livraison": d.point, "Quantité": d.quantity })));
+    else if (etape === "3") rows = f.members.flatMap((m) => m.billings.map((b) => ({ ...base(m), "Société": b.company, Montant: b.amount })));
+    else if (etape === "6") rows = f.members.map((m) => ({ ...base(m), "Étape 1": stepLabel(m, m.steps.s1), "Étape 2": stepLabel(m, m.steps.s2), "Étape 3": stepLabel(m, m.steps.s3) }));
+    else rows = f.members.map((m) => ({ ...base(m), "Quantité magasin": m.qs, "Quantité zone primaire": m.qp, "Quantité zone complémentaire": m.qo,
+      "Montant HT": m.amount, Statut: status1(m), "Dernière modification": m.updated_at }));
+    return new Response(toCsv(rows), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${slug}-etape${etape}.csv"` } });
+  }
+  const { rows } = await db.execute(QUERIES[slug]());
   return new Response(toCsv(rows as Record<string, unknown>[]), {
-    headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${name}.csv"` },
+    headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${slug}.csv"` },
   });
 }

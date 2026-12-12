@@ -2,15 +2,18 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { Card, PageTitle, fmtDate } from "@/components/ui";
 import { DataTable } from "@/components/DataTable";
-import { getOperationsByCampagne } from "@/lib/data";
+import { listAllOperations } from "@/lib/admin-operations";
 
 async function T() {
-  const ops = await getOperationsByCampagne();
+  const ops = await listAllOperations();
   return (
-    <DataTable cols={[{ label: "Slug" }, { label: "Nom" }, { label: "Description" }, { label: "Début validité" }, { label: "Limite commande" }, { label: "Fin validité" }, { label: "" }]}
-      rows={ops.map((o) => ({ key: o.id, search: `${o.slug} ${o.nom} ${o.description ?? ""}`, sort: [o.slug, o.nom, o.description, o.dateDebutValidite, o.dateLimiteCommande, o.dateFinValidite, ""],
-        cells: [o.slug, o.nom, o.description, fmtDate(o.dateDebutValidite), fmtDate(o.dateLimiteCommande), fmtDate(o.dateFinValidite),
-          o.campagneId ? <Link key="l" href={`/operations/${o.slug}/etape-1`} className="text-brand hover:underline">Commandes</Link> : ""] }))} />
+    <DataTable cols={[{ label: "Slug" }, { label: "Nom" }, { label: "Campagne" }, { label: "Début validité" }, { label: "Fin validité" }, { label: "", sortable: false }]}
+      rows={ops.map((o) => ({ key: o.id, search: `${o.slug} ${o.name} ${o.pack ?? ""}`, sort: [o.slug, o.name, o.pack, o.validity_start_date, o.validity_end_date, ""],
+        cells: [o.slug, o.name, o.pack ?? "—", fmtDate(o.validity_start_date), fmtDate(o.validity_end_date),
+          <span key="l" className="flex gap-4">
+            <Link href={`/catalogue/operations/${o.id}`} className="text-brand hover:underline">Modifier</Link>
+            {o.pack && <Link href={`/operations/${o.slug}/etape-1`} className="text-brand hover:underline">Commandes</Link>}
+          </span>] }))} />
   );
 }
 export default function Page() {
