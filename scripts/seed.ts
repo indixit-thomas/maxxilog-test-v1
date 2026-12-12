@@ -29,6 +29,10 @@ const digits = (n: number) => Array.from({ length: n }, () => Math.floor(rnd() *
 const zoneOf = (cp: string) => (cp.startsWith("974") ? "Réunion" : cp.startsWith("971") || cp.startsWith("972") ? "Guad/Mart" : cp.length === 4 ? "Belgique" : "Métropole");
 
 async function main() {
+  if (process.argv.includes("--if-empty")) {
+    const { rows } = await db.execute<{ n: number }>(sql`select count(*)::int n from campagnes`);
+    if (rows[0].n > 0) { console.log("Base déjà remplie, seed ignoré"); process.exit(0); }
+  }
   await db.execute(sql`TRUNCATE commandes, operations, campagnes, adherent_societes, adherents, magasins, societes RESTART IDENTITY CASCADE`);
 
   // Sociétés + magasins
