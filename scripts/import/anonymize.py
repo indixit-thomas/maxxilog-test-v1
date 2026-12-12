@@ -36,6 +36,18 @@ def fake_phone(kind, key, mobile=False):
 # ---------------------------------------------------------------- personnes
 cur.execute("select id, name, surnames, username, email, preferred_email, search_name, roles from user")
 users = cur.fetchall()
+
+# Points de livraison au nom d'une personne (dépôts chez un particulier) : nom, société et adresse remplacés.
+real_names = {u[1].strip().upper() for u in users if u[1] and len(u[1].strip()) >= 4}
+cur.execute("select id, name, pdl_company from delivery_points")
+for did, dname, dcomp in cur.fetchall():
+    txt = f"{dname or ''} {dcomp or ''}".upper()
+    if "JOUECLUB" in txt:
+        continue
+    words = set(re.findall(r"[A-ZÀ-Ÿ'-]+", txt))
+    if re.match(r"^(MR|MME|M\.|MADAME|MONSIEUR|CHEZ)\b", (dname or "").upper().strip()) or (words & real_names - {"SIEGE", "ROUTAGE", "DEPOT"}):
+        cur.execute("update delivery_points set name=%s, pdl_company=%s, address=%s where id=%s",
+                    (f"DEPOT PARTICULIER {did}", f"DEPOT {did}", f"{1 + h('a', did) % 99} RUE DE L'EXEMPLE", did))
 name_map = {}   # ancien texte -> nouveau (pour les textes libres)
 email_map = {}
 for uid, name, surnames, username, email, pref_email, search_name, roles in users:
@@ -100,9 +112,12 @@ def scrub_json(obj):
         return {k: scrub_json(v) for k, v in obj.items()}
     return obj
 
+MAGIC_RE = re.compile(r"(/magiclink/)[A-Za-z0-9]+")
+
 def scrub(text, json_ok=True):
     if not text:
         return text
+    text = MAGIC_RE.sub(r"\1lien-desactive", text)  # liens de connexion directe vers l'appli actuelle
     if json_ok and text[:1] in "[{":
         try:
             return json.dumps(scrub_json(json.loads(text)), ensure_ascii=False)

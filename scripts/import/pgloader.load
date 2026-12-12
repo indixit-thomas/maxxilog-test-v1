@@ -1,0 +1,19 @@
+-- Copie la base MariaDB anonymisée vers Postgres en conservant le modèle d'origine.
+-- Les tables techniques (jetons, liens magiques, migrations Symfony) ne sont pas copiées.
+LOAD DATABASE
+  FROM mysql://loader:loader@127.0.0.1:3306/anon
+  INTO postgresql://app:app@127.0.0.1:5432/jc
+
+WITH include drop, create tables, create indexes, reset sequences, foreign keys,
+     downcase identifiers, workers = 4, concurrency = 1
+
+SET PostgreSQL PARAMETERS maintenance_work_mem to '256MB'
+
+CAST type tinyint when (= precision 1) to boolean drop typemod using tinyint-to-boolean,
+     type datetime to timestamp drop default drop not null using zero-dates-to-null,
+     type date to date drop default drop not null using zero-dates-to-null,
+     type longtext to text drop typemod
+
+EXCLUDING TABLE NAMES MATCHING 'magic_link', 'password_resets', 'migration_versions'
+
+ALTER SCHEMA 'anon' RENAME TO 'public';
