@@ -18,7 +18,10 @@ export async function getMember(): Promise<Member> {
   const [u] = await db.select().from(schema.users).where(eq(schema.users.id, s.userId));
   if (!u || !u.actif) redirect("/connexion");
   let jcUserId: number | null = null;
-  if (u.role === "adherent") jcUserId = u.jcUserId;
+  if (u.role === "adherent") {
+    if (u.doitChangerMdp) redirect("/mot-de-passe"); // mot de passe provisoire : à changer avant tout
+    jcUserId = u.jcUserId;
+  }
   else if (u.role === "admin") jcUserId = s.actAs ?? null;
   if (!jcUserId) redirect(u.role === "admin" ? "/utilisateurs/espace-adherent" : "/acces-refuse");
   const [m] = await q<{ name: string; surnames: string; label: string | null; adherent_code: string }>(

@@ -35,7 +35,8 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
 
   await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, u.id));
   await createSession(u.id, u.role as "admin" | "adherent");
-  redirect(u.doitChangerMdp ? "/mon-compte?premier=1" : u.role === "adherent" ? "/espace" : "/");
+  if (u.role === "adherent") redirect(u.doitChangerMdp ? "/mot-de-passe" : "/espace");
+  redirect(u.doitChangerMdp ? "/mon-compte?premier=1" : "/");
 }
 
 export async function logout() {
@@ -75,7 +76,7 @@ export async function createAccount(_: FormState, form: FormData): Promise<FormS
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   const nom = String(form.get("nom") ?? "").trim();
   const prenom = String(form.get("prenom") ?? "").trim() || null;
-  const role = form.get("role") === "admin" ? "admin" : "adherent";
+  const role = "admin"; // les accès adhérents se créent depuis la fiche adhérent (lien avec ses commandes)
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !nom) return { error: "Email valide et nom requis." };
   const pwd = tempPassword();
   try {

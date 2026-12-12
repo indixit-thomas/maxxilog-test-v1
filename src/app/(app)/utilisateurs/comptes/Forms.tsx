@@ -9,7 +9,7 @@ export function CreateForm() {
       <label>Nom<input name="nom" required className="input mt-1 block" /></label>
       <label>Prénom<input name="prenom" className="input mt-1 block" /></label>
       <label>Email<input name="email" type="email" required className="input mt-1 block w-[260px]" /></label>
-      <label>Rôle<select name="role" className="input mt-1 block"><option value="adherent">Adhérent</option><option value="admin">Administrateur</option></select></label>
+      <input type="hidden" name="role" value="admin" /><p className="w-full text-[12px] text-gray-500">Ce formulaire crée un compte administrateur. Pour un adhérent : Utilisateurs → Adhérents → fiche de l&apos;adhérent → « Créer l&apos;accès ».</p>
       <button disabled={pending} className="btn-solid py-2">Créer</button>
       {state?.error && <p role="alert" className="w-full text-red">{state.error}</p>}
       {state?.ok && <p className="w-full bg-[#e8f5e9] p-3 font-medium">{state.ok}</p>}

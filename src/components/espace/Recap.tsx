@@ -5,8 +5,8 @@ import { ValidateButton } from "./ValidateButton";
 const eur = (n: number) => n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/ | /g, " ") + " €";
 const TYPES: Record<number, string> = { 1: "Magasin", 2: "Zone primaire", 3: "Zone complémentaire" };
 
-export function Recap({ slug, editable, ops, stores, order, deliveries, billings, steps, points, companies }: {
-  slug: string; editable: boolean; ops: Operation[]; stores: Store[]; order: Order; deliveries: Delivery[];
+export function Recap({ slug, editable, ops, stores, order, deliveries, billings, steps, points, companies, printHref, open }: {
+  /** campagne encore modifiable (avant la date butoir de l'étape 1) */ open?: boolean; printHref?: string; slug: string; editable: boolean; ops: Operation[]; stores: Store[]; order: Order; deliveries: Delivery[];
   billings: Billing[]; steps: Steps; points: Point[]; companies: Company[];
 }) {
   const active = (l: Line) => !l.no_order && l.qs + l.qp + l.qo > 0;
@@ -39,7 +39,7 @@ export function Recap({ slug, editable, ops, stores, order, deliveries, billings
                       <td className="px-3 py-2 text-right">{l.qp ? fmtNum(l.qp) : "–"}</td>
                       <td className="px-3 py-2 text-right">{l.qo ? fmtNum(l.qo) : "–"}</td>
                       <td className="px-3 py-2">
-                        {deliveries.filter((d) => d.opo_id === l.opo_id).map((d) => (
+                        {deliveries.filter((d) => d.opo_id === l.opo_id && d.quantity > 0).map((d) => (
                           <p key={`${d.type}_${d.delivery_point_id}`}>{TYPES[d.type]} : {fmtNum(d.quantity)} ex. → {pointName(d.delivery_point_id)}</p>
                         ))}
                       </td>
@@ -67,8 +67,10 @@ export function Recap({ slug, editable, ops, stores, order, deliveries, billings
         </div>
       </div>
       <div className="mt-6 text-right">
+        {printHref && <p className="mb-3 print:hidden"><a href={printHref} target="_blank" className="text-[14px] text-brand underline">Version imprimable / PDF</a></p>}
         {steps.validated ? (
-          <p className="font-semibold text-teal">Commande validée{order.updated_at ? ` le ${order.updated_at}` : ""}. Vous pouvez encore la modifier jusqu&apos;aux dates butoir : elle repassera alors en brouillon.</p>
+          <p className="font-semibold text-teal">Commande validée{order.updated_at ? ` le ${order.updated_at}` : ""}.
+            {open && " Vous pouvez encore la modifier jusqu'aux dates butoir : elle repassera alors en brouillon."}</p>
         ) : editable ? (
           <ValidateButton slug={slug} ready={steps.s1 && steps.s2 && steps.s3} />
         ) : <p className="text-gray-500">La campagne est close.</p>}

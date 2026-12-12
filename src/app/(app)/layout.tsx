@@ -3,11 +3,13 @@ import Link from "next/link";
 import { FaPowerOff } from "react-icons/fa";
 import { Sidebar } from "@/components/Sidebar";
 import { Footer } from "@/components/ui";
+import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { logout } from "@/lib/auth-actions";
 
 async function Greeting() {
   const u = await getCurrentUser();
+  if (u.role === "adherent") redirect("/espace"); // l'administration est réservée aux administrateurs
   const civ = u.civilite === "Madame" ? "Mme" : "M.";
   return <Link href="/mon-compte" className="hover:underline">Bonjour {civ}<br />{u.prenom}<br />{u.nom}</Link>;
 }

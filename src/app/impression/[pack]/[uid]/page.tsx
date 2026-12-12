@@ -1,16 +1,19 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { requireAdmin } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
+import { getMember } from "@/lib/member";
 import { q } from "@/lib/jc";
 import { getCompanies, getPoints, loadOrderContext } from "@/lib/commande";
 import { Recap } from "@/components/espace/Recap";
 import { PrintButton } from "./PrintButton";
 
 async function Content({ params }: { params: Promise<{ pack: string; uid: string }> }) {
-  await requireAdmin();
   const { pack: slug, uid: raw } = await params;
   const uid = Number(raw);
   if (!Number.isInteger(uid)) notFound();
+  // Administrateur : toutes les commandes ; adhérent : uniquement la sienne.
+  const me = await getCurrentUser();
+  if (me.role !== "admin" && (await getMember()).jcUserId !== uid) notFound();
   const c = await loadOrderContext(uid, slug);
   if (!c?.order) notFound();
   const [u] = await q<{ name: string; surnames: string; code: string; civility: string | null }>(

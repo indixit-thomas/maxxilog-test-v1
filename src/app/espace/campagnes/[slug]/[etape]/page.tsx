@@ -37,7 +37,8 @@ async function Step({ slug, etape }: { slug: string; etape: string }) {
   } else {
     const [points, companies] = await Promise.all([getPoints(storeIds), getCompanies(m.jcUserId)]);
     body = <Recap slug={slug} editable={editable} ops={ops} stores={stores} order={order} deliveries={deliveries}
-      billings={billings} steps={steps} points={[...points.own, ...points.distributors]} companies={companies} />;
+      billings={billings} steps={steps} points={[...points.own, ...points.distributors]} companies={companies}
+      printHref={`/impression/${slug}/${m.jcUserId}`} open={isOpen(pack, pack.order_deadline)} />;
   }
 
   return (

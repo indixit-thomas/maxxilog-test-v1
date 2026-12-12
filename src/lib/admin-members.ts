@@ -40,3 +40,13 @@ export async function getAdminMember(id: number) {
 export async function listCatalogVersions() {
   return q<{ id: number; name: string }>(`select id, name from jc.catalog_version where is_active order by id`);
 }
+
+/** Compte de connexion relié à un adhérent (s'il existe). */
+export async function getMemberAccess(jcUserId: number) {
+  await requireAdmin();
+  const { db, schema } = await import("@/db");
+  const { eq } = await import("drizzle-orm");
+  const [u] = await db.select({ email: schema.users.email, actif: schema.users.actif, lastLoginAt: schema.users.lastLoginAt, doitChangerMdp: schema.users.doitChangerMdp })
+    .from(schema.users).where(eq(schema.users.jcUserId, jcUserId));
+  return u ?? null;
+}
