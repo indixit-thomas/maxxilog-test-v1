@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { toCsv } from "@/lib/csv";
+import { readSession } from "@/lib/session";
 
 const QUERIES: Record<string, () => ReturnType<typeof sql>> = {
   magasins: () => sql`select code, siret, denomination, adresse, code_postal, ville, telephone, fax from magasins order by code`,
@@ -9,6 +10,8 @@ const QUERIES: Record<string, () => ReturnType<typeof sql>> = {
 };
 
 export async function GET(req: Request, ctx: RouteContext<"/api/export/[slug]">) {
+  const session = await readSession();
+  if (session?.role !== "admin") return new Response("Accès refusé", { status: 401 });
   const { slug } = await ctx.params;
   const etape = new URL(req.url).searchParams.get("etape") ?? "1";
   const q = QUERIES[slug]?.() ?? sql`

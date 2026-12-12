@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
-import { FaHome, FaTachometerAlt, FaRocket, FaUsers, FaDatabase, FaBullhorn, FaTruck, FaEnvelope, FaPhoneAlt, FaPowerOff, FaCaretDown } from "react-icons/fa";
+import { FaHome, FaTachometerAlt, FaRocket, FaUsers, FaDatabase, FaBullhorn, FaTruck, FaEnvelope, FaPhoneAlt, FaCaretDown } from "react-icons/fa";
 
 type Item = { label: string; href?: string; icon: React.ReactNode; children?: { label: string; href: string }[] };
 
@@ -17,6 +17,7 @@ const MENU: Item[] = [
   { label: "Utilisateurs", icon: <FaUsers />, children: [
     { label: "Gestion des adhérents", href: "/utilisateurs/adherents" },
     { label: "Contacts externes", href: "/utilisateurs/contacts" },
+    { label: "Comptes d'accès", href: "/utilisateurs/comptes" },
   ] },
   { label: "Référentiel", icon: <FaDatabase />, children: [
     { label: "Sociétés", href: "/referentiel/societes" },
@@ -28,15 +29,17 @@ const MENU: Item[] = [
   { label: "Devis transport", href: "/devis-transport", icon: <FaTruck /> },
 ];
 
-export function Sidebar() {
-  return <Suspense fallback={<SidebarView pathname="" />}><SidebarWithPath /></Suspense>;
+type Extra = { greeting: React.ReactNode; logout: React.ReactNode };
+
+export function Sidebar(props: Extra) {
+  return <Suspense fallback={<SidebarView pathname="" {...props} />}><SidebarWithPath {...props} /></Suspense>;
 }
 
-function SidebarWithPath() {
-  return <SidebarView pathname={usePathname()} />;
+function SidebarWithPath(props: Extra) {
+  return <SidebarView pathname={usePathname()} {...props} />;
 }
 
-function SidebarView({ pathname }: { pathname: string }) {
+function SidebarView({ pathname, greeting, logout }: { pathname: string } & Extra) {
   const [open, setOpen] = useState<string | null>(
     MENU.find((m) => m.children?.some((c) => pathname.startsWith(c.href)))?.label ?? null,
   );
@@ -46,7 +49,7 @@ function SidebarView({ pathname }: { pathname: string }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/img/logo.png" alt="JouéClub - plateforme de commande Maxxilog" className="mx-auto h-[60px]" />
       </Link>
-      <p className="px-4 pt-4 pb-3 text-[13px] italic leading-[18px] opacity-90">Bonjour M.<br />Admin<br />Admin</p>
+      <div className="px-4 pt-4 pb-3 text-[13px] italic leading-[18px] opacity-90">{greeting}</div>
       <nav className="pb-2">
         {MENU.map((m) => {
           const active = m.href ? (m.href === "/" ? pathname === "/" : pathname.startsWith(m.href)) : false;
@@ -85,7 +88,7 @@ function SidebarView({ pathname }: { pathname: string }) {
         <p className="mt-2 flex items-center gap-3 text-[15px]"><FaPhoneAlt /> 06 20 833 833</p>
         <p className="mt-2 text-[11px] leading-4 opacity-70">Du lundi au vendredi<br />9h - 18h<br />Prix d&apos;un appel local</p>
       </div>
-      <a href="/api/logout" className="flex items-center gap-3 px-4 py-4 text-[14px] hover:bg-white/10"><FaPowerOff /> Déconnexion</a>
+      {logout}
     </aside>
   );
 }

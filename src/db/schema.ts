@@ -92,3 +92,27 @@ export const commandes = pgTable("commandes", {
   devisOk: boolean("devis_ok").notNull().default(false),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+// ---------------------------------------------------------------- comptes d'accès
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  civilite: text("civilite"),
+  nom: text("nom").notNull(),
+  prenom: text("prenom"),
+  role: text("role").notNull().default("adherent"), // admin | adherent
+  adherentId: integer("adherent_id").references(() => adherents.id, { onDelete: "set null" }),
+  actif: boolean("actif").notNull().default(true),
+  doitChangerMdp: boolean("doit_changer_mdp").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  lastLoginAt: timestamp("last_login_at"),
+});
+
+export const loginAttempts = pgTable("login_attempts", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull(),
+  ip: text("ip"),
+  success: boolean("success").notNull(),
+  at: timestamp("at").notNull().defaultNow(),
+});

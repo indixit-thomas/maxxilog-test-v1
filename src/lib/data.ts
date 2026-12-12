@@ -1,28 +1,28 @@
 import "server-only";
-import { connection } from "next/server";
+import { requireAdmin } from "./auth";
 import { db, schema } from "@/db";
 import { and, asc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
 export async function getCampagnesEnCours() {
-  await connection();
+  await requireAdmin();
   return db.query.campagnes.findMany({ where: gte(schema.campagnes.dateFin, today()), orderBy: asc(schema.campagnes.nom) });
 }
 export async function getCampagnesTerminees() {
-  await connection();
+  await requireAdmin();
   return db.query.campagnes.findMany({ where: lt(schema.campagnes.dateFin, today()), orderBy: asc(schema.campagnes.nom) });
 }
 export async function getOperationsByCampagne() {
-  await connection();
+  await requireAdmin();
   return db.select().from(schema.operations).orderBy(asc(schema.operations.slug));
 }
 export async function getOperationsHorsCampagne() {
-  await connection();
+  await requireAdmin();
   return db.select().from(schema.operations).where(isNull(schema.operations.campagneId)).orderBy(asc(schema.operations.nom));
 }
 export async function getOperation(slug: string) {
-  await connection();
+  await requireAdmin();
   const [op] = await db.select().from(schema.operations).where(eq(schema.operations.slug, slug));
   if (!op) return null;
   const campagne = op.campagneId ? (await db.select().from(schema.campagnes).where(eq(schema.campagnes.id, op.campagneId)))[0] : null;
@@ -30,18 +30,18 @@ export async function getOperation(slug: string) {
 }
 
 export async function getMagasins() {
-  await connection();
+  await requireAdmin();
   return db.select().from(schema.magasins).orderBy(asc(schema.magasins.code));
 }
 export async function getSocietes() {
-  await connection();
+  await requireAdmin();
   return db
     .select({ s: schema.societes, nbMagasins: sql<number>`(select count(*)::int from magasins m where m.societe_id = ${schema.societes.id})` })
     .from(schema.societes).orderBy(asc(schema.societes.code));
 }
 
 export async function getAdherents() {
-  await connection();
+  await requireAdmin();
   const rows = await db.execute<{
     id: number; code: string; nom: string; prenoms: string | null; zone: string; optin_mail: boolean; optin_sms: boolean; actif: boolean;
     mags: { nom: string; cp: string }[] | null;
@@ -53,7 +53,7 @@ export async function getAdherents() {
   return rows.rows;
 }
 export async function getAdherentSocietesMagasins() {
-  await connection();
+  await requireAdmin();
   const rows = await db.execute<{ code: string; nom: string; prenoms: string | null; scode: string; snom: string; mcode: string | null; mnom: string | null }>(sql`
     select a.code, a.nom, a.prenoms, s.code scode, s.nom snom, m.code mcode, m.denomination mnom
     from adherents a join adherent_societes x on x.adherent_id = a.id join societes s on s.id = x.societe_id
@@ -62,7 +62,7 @@ export async function getAdherentSocietesMagasins() {
 }
 
 export async function getCommandes(operationId: number) {
-  await connection();
+  await requireAdmin();
   const rows = await db.execute<{
     id: number; civilite: string | null; nom: string; prenoms: string | null; email: string | null; mobile: string | null; telephone: string | null;
     magasin: string; cp: string; operation: string; qte_magasin: number; qte_zone_primaire: number; qte_zone_totale: number; statut: string;
@@ -76,7 +76,7 @@ export async function getCommandes(operationId: number) {
 
 export type StepStats = { done: number; total: number };
 export async function getDashboard() {
-  await connection();
+  await requireAdmin();
   const campagnes = await db.query.campagnes.findMany({ where: gte(schema.campagnes.dateFin, today()), orderBy: asc(schema.campagnes.dateDebut) });
   return Promise.all(campagnes.map(async (c) => {
     const ops = await db.select().from(schema.operations).where(eq(schema.operations.campagneId, c.id));
@@ -103,6 +103,7 @@ export async function getDashboard() {
 }
 
 export async function updateStatuts(ids: number[], statut: string) {
+  await requireAdmin();
   if (!ids.length) return;
   await db.update(schema.commandes).set({ statut, updatedAt: new Date() }).where(and(sql`${schema.commandes.id} in ${ids}`));
 }
