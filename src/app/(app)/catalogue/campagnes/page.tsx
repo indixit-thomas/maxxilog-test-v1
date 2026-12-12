@@ -24,14 +24,14 @@ async function Tables() {
       <section className="bg-white">
         <Band>Campagnes en cours</Band>
         <div className="px-8 py-10">
-          <button className="btn-outline mb-8 ml-2 text-[14px]"><FaPlusCircle /> Ajouter une campagne</button>
+          <Link href="/catalogue/campagnes/nouvelle" className="btn-outline mb-8 ml-2 text-[14px]"><FaPlusCircle /> Ajouter une campagne</Link>
           <DataTable cols={[{ label: "Nom" }, { label: "Slug" }, { label: "Opérations" }, { label: "Date de début" }, { label: "Date de fin" }, { label: "Commandes" }, { label: "Actions" }]}
             rows={enCours.map((c) => ({
               key: c.id, search: `${c.nom} ${c.slug}`, sort: [c.nom, c.slug, "", c.dateDebut, c.dateFin, "", ""],
               cells: [c.nom, c.slug,
                 <ul key="o" className="list-disc pl-5">{opsOf(c.id).map((o) => <li key={o.id}><Link href={`/operations/${o.slug}/etape-1`} className="hover:underline">{o.slug} - {o.nom}</Link></li>)}</ul>,
                 fmtDate(c.dateDebut), fmtDate(c.dateFin), "",
-                <span key="a" className={`flex gap-3 text-[20px] ${Y}`}><FaPencilAlt /><FaHourglassHalf /></span>],
+                <span key="a" className={`flex gap-3 text-[20px] ${Y}`}><Link href={`/catalogue/campagnes/${c.id}`} title="Modifier"><FaPencilAlt /></Link><FaHourglassHalf title="En cours" /></span>],
             }))} />
         </div>
       </section>

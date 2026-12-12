@@ -79,14 +79,35 @@ for did, contact in cur.fetchall():
 # ---------------------------------------------------------------- textes libres
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 PHONE_RE = re.compile(r"(?<!\d)(?:\+33\s?|0)[1-9](?:[\s.\-]?\d{2}){4}(?!\d)")
+# Mots génériques (comptes de service, marque, vocabulaire métier) à ne jamais remplacer dans les textes
+STOP = {"maxxilog", "joueclub", "jouéclub", "commande", "commandes", "jce", "admin", "support", "test", "magasin", "livraison",
+        "facturation", "catalogue", "imprimeur", "mediapost", "centrale"}
+cur.execute("select name from stores union select name from companies")
+STOP |= {r[0].strip().lower() for r in cur.fetchall() if r[0]}
+for k in [k for k in name_map if k.lower() in STOP]:
+    del name_map[k]
 names_sorted = sorted(name_map, key=len, reverse=True)
 NAME_RE = re.compile(r"(?<![\w])(" + "|".join(re.escape(n) for n in names_sorted) + r")(?![\w])", re.IGNORECASE) if names_sorted else None
 lower_map = {k.lower(): v for k, v in name_map.items()}
 KEEP_EMAILS = {"support@maxxilog.fr"}
 
-def scrub(text):
+def scrub_json(obj):
+    if isinstance(obj, str):
+        return scrub(obj, json_ok=False)
+    if isinstance(obj, list):
+        return [scrub_json(x) for x in obj]
+    if isinstance(obj, dict):
+        return {k: scrub_json(v) for k, v in obj.items()}
+    return obj
+
+def scrub(text, json_ok=True):
     if not text:
         return text
+    if json_ok and text[:1] in "[{":
+        try:
+            return json.dumps(scrub_json(json.loads(text)), ensure_ascii=False)
+        except ValueError:
+            pass
     text = EMAIL_RE.sub(lambda m: m.group(0) if m.group(0).lower() in KEEP_EMAILS else email_map.get(m.group(0).lower(), "anonyme@exemple.test"), text)
     text = PHONE_RE.sub(lambda m: fake_phone("x", m.group(0)), text)
     if NAME_RE:
@@ -117,7 +138,8 @@ for table, cols in FREE_TEXT.items():
         if new != list(row[1:]):
             cur.execute(f"update `{table}` set {', '.join('`'+c+'`=%s' for c in cols)} where {pk}=%s", (*new, row[0]))
             changed += 1
-    print(f"{table}: {changed}/{len(rows)} lignes nettoyées")
+    print(f"{table}: {changed}/{len(rows)} lignes nettoyées", flush=True)
+    cx.commit()
 
 cx.commit()
 
