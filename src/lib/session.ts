@@ -5,7 +5,7 @@ import { sealData, unsealData } from "iron-session";
 export const SESSION_COOKIE = "mx_session";
 const MAX_AGE = 60 * 60 * 8; // 8 h
 
-export type Session = { userId: number; role: "admin" | "adherent"; exp: number };
+export type Session = { userId: number; role: "admin" | "adherent"; exp: number; /** admin : adhérent (jc) dont il consulte l'espace */ actAs?: number };
 
 function secret() {
   const s = process.env.SESSION_SECRET;
@@ -25,11 +25,22 @@ export async function readSession(): Promise<Session | null> {
   }
 }
 
-export async function createSession(userId: number, role: Session["role"]) {
-  const value = await sealData({ userId, role, exp: Date.now() + MAX_AGE * 1000 } satisfies Session, { password: secret(), ttl: MAX_AGE });
+async function writeSession(s: Session) {
+  const value = await sealData(s, { password: secret(), ttl: MAX_AGE });
   (await cookies()).set(SESSION_COOKIE, value, {
     httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: MAX_AGE,
   });
+}
+
+export async function createSession(userId: number, role: Session["role"]) {
+  await writeSession({ userId, role, exp: Date.now() + MAX_AGE * 1000 });
+}
+
+/** Change l'adhérent consulté par un admin (undefined pour revenir à l'administration). */
+export async function setActAs(actAs: number | undefined) {
+  const s = await readSession();
+  if (!s) return;
+  await writeSession({ ...s, actAs });
 }
 
 export async function destroySession() {

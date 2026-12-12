@@ -15,6 +15,13 @@
       "when": 1797106036880,
       "tag": "0001_eminent_lilandra",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797108989281,
+      "tag": "0002_yellow_excalibur",
+      "breakpoints": true
     }
   ]
 }

@@ -103,6 +103,8 @@ export const users = pgTable("users", {
   prenom: text("prenom"),
   role: text("role").notNull().default("adherent"), // admin | adherent
   adherentId: integer("adherent_id").references(() => adherents.id, { onDelete: "set null" }),
+  // Adhérent du modèle d'origine (schéma jc) auquel ce compte donne accès
+  jcUserId: integer("jc_user_id"),
   actif: boolean("actif").notNull().default(true),
   doitChangerMdp: boolean("doit_changer_mdp").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),

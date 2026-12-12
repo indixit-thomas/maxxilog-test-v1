@@ -35,7 +35,7 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
 
   await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, u.id));
   await createSession(u.id, u.role as "admin" | "adherent");
-  redirect(u.doitChangerMdp ? "/mon-compte?premier=1" : "/");
+  redirect(u.doitChangerMdp ? "/mon-compte?premier=1" : u.role === "adherent" ? "/espace" : "/");
 }
 
 export async function logout() {

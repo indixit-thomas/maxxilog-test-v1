@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "jc_user_id" integer;

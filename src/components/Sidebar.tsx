@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
-import { FaHome, FaTachometerAlt, FaRocket, FaUsers, FaDatabase, FaBullhorn, FaTruck, FaEnvelope, FaPhoneAlt, FaCaretDown } from "react-icons/fa";
+import { FaHome, FaTachometerAlt, FaRocket, FaUsers, FaDatabase, FaBullhorn, FaTruck, FaEnvelope, FaPhoneAlt, FaCaretDown, FaHistory, FaUser } from "react-icons/fa";
 
 type Item = { label: string; href?: string; icon: React.ReactNode; children?: { label: string; href: string }[] };
 
@@ -13,9 +13,11 @@ const MENU: Item[] = [
     { label: "Gestion des campagnes", href: "/catalogue/campagnes" },
     { label: "Liste des opérations", href: "/catalogue/operations" },
     { label: "Importation des données", href: "/catalogue/import" },
+    { label: "Campagnes de l'historique", href: "/catalogue/historique" },
   ] },
   { label: "Utilisateurs", icon: <FaUsers />, children: [
     { label: "Gestion des adhérents", href: "/utilisateurs/adherents" },
+    { label: "Espace adhérent (test)", href: "/utilisateurs/espace-adherent" },
     { label: "Contacts externes", href: "/utilisateurs/contacts" },
     { label: "Comptes d'accès", href: "/utilisateurs/comptes" },
   ] },
@@ -29,7 +31,15 @@ const MENU: Item[] = [
   { label: "Devis transport", href: "/devis-transport", icon: <FaTruck /> },
 ];
 
-type Extra = { greeting: React.ReactNode; logout: React.ReactNode };
+const MEMBER_MENU: Item[] = [
+  { label: "Accueil", href: "/espace", icon: <FaHome /> },
+  { label: "Campagnes", href: "/espace/campagnes", icon: <FaRocket /> },
+  { label: "Mon Historique", href: "/espace/historique", icon: <FaHistory /> },
+  { label: "Distributeurs", href: "/espace/distributeurs", icon: <FaTruck /> },
+  { label: "Mes informations", href: "/espace/informations", icon: <FaUser /> },
+];
+
+type Extra = { greeting: React.ReactNode; logout: React.ReactNode; member?: boolean };
 
 export function Sidebar(props: Extra) {
   return <Suspense fallback={<SidebarView pathname="" {...props} />}><SidebarWithPath {...props} /></Suspense>;
@@ -39,20 +49,22 @@ function SidebarWithPath(props: Extra) {
   return <SidebarView pathname={usePathname()} {...props} />;
 }
 
-function SidebarView({ pathname, greeting, logout }: { pathname: string } & Extra) {
+function SidebarView({ pathname, greeting, logout, member }: { pathname: string } & Extra) {
+  const menu = member ? MEMBER_MENU : MENU;
+  const home = member ? "/espace" : "/";
   const [open, setOpen] = useState<string | null>(
-    MENU.find((m) => m.children?.some((c) => pathname.startsWith(c.href)))?.label ?? null,
+    menu.find((m) => m.children?.some((c) => pathname.startsWith(c.href)))?.label ?? null,
   );
   return (
     <aside className="fixed inset-y-0 left-0 z-20 flex w-[240px] flex-col overflow-y-auto bg-navy text-white">
-      <Link href="/" className="block bg-white px-5 py-[6px]">
+      <Link href={home} className="block bg-white px-5 py-[6px]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/img/logo.png" alt="JouéClub - plateforme de commande Maxxilog" className="mx-auto h-[60px]" />
       </Link>
       <div className="px-4 pt-4 pb-3 text-[13px] italic leading-[18px] opacity-90">{greeting}</div>
       <nav className="pb-2">
-        {MENU.map((m) => {
-          const active = m.href ? (m.href === "/" ? pathname === "/" : pathname.startsWith(m.href)) : false;
+        {menu.map((m) => {
+          const active = m.href ? (m.href === home ? pathname === home : pathname.startsWith(m.href)) : false;
           const row = "flex w-full items-center gap-3 px-4 py-[11px] text-[15px] font-medium hover:bg-white/10";
           if (!m.children)
             return (
