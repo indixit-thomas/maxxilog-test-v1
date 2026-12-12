@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Maxxilog JouéClub — version de test
 
-## Getting Started
+Refonte de la plateforme de commande des opérations catalogues.
+Stack : **Next.js 16** (App Router) · **Drizzle ORM** · **Postgres (Neon)** · déploiement **Vercel**.
 
-First, run the development server:
+## Démarrer en local
 
 ```bash
+npm install
+cp .env.example .env.local   # renseigner DATABASE_URL
+npm run db:migrate           # crée les tables
+npm run db:seed              # données de test fictives
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Déployer (GitHub + Vercel + Neon)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Pousser ce dépôt sur GitHub.
+2. Sur Vercel : *Add New Project* → importer le dépôt.
+3. Onglet *Storage* du projet → *Neon* (Marketplace) : `DATABASE_URL` est ajoutée automatiquement.
+4. Ajouter la variable `APP_PASSWORD` (mot de passe de la version de test, authentification HTTP).
+5. Lancer une fois `npm run db:migrate` et `npm run db:seed` avec la `DATABASE_URL` de Neon (`vercel env pull .env.local`).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Écrans
 
-## Learn More
+| Écran | État |
+|---|---|
+| Accueil, Tableau de bord | ✅ |
+| Catalogue : campagnes, opérations | ✅ |
+| Étape 1 : commandes et relances (filtre, actions groupées, export CSV) | ✅ |
+| Référentiel : magasins, sociétés | ✅ |
+| Utilisateurs : adhérents | ✅ |
+| Étapes 2, 3, 4, 6 · import campagne · points de livraison · repiquages · contacts externes · communication · devis transport | à venir |
 
-To learn more about Next.js, take a look at the following resources:
+## Structure
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/db/schema.ts` — schéma (sociétés, magasins, adhérents, campagnes, opérations, commandes)
+- `src/lib/data.ts` — requêtes
+- `src/app/(app)/` — pages
+- `src/components/DataTable.tsx` — tableau (recherche, tri, pagination) commun à tous les écrans
+- `scripts/seed.ts` — données fictives
