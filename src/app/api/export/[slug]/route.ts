@@ -13,6 +13,18 @@ export async function GET(req: Request, ctx: RouteContext<"/api/export/[slug]">)
   const session = await readSession();
   if (session?.role !== "admin") return new Response("Accès refusé", { status: 401 });
   const { slug } = await ctx.params;
+  if (slug === "adherents") {
+    const { listAdminMembers } = await import("@/lib/admin-members");
+    const rows = (await listAdminMembers(true)).map((r) => ({ "Id adhérent": r.code, Nom: r.name, "Prénoms": r.surnames, "E-mail": r.email,
+      "Zone géographique": r.zone, "Accepte e-mail": r.accept_email ? 1 : 0, "Accepte sms": r.accept_sms ? 1 : 0, Actif: r.is_active ? 1 : 0,
+      "Nbre Mag.": r.mags.length, Magasins: r.mags.map((m) => m.name).join(", ") }));
+    return new Response(toCsv(rows), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="adherents.csv"' } });
+  }
+  if (slug === "devis-transport") {
+    const { listDevis } = await import("@/lib/devis");
+    const rows = (await listDevis()).map((r) => ({ "Code Mag": r.code, "Nom Mag": r.name, "Tarif 1 palette": r.t1, "Tarif 2 palettes": r.t2, "Tarif 3 palettes": r.t3, "Tarif 4 palettes et plus": r.t4 }));
+    return new Response(toCsv(rows), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="devis-transport.csv"' } });
+  }
   const etape = new URL(req.url).searchParams.get("etape") ?? "1";
   const q = QUERIES[slug]?.() ?? sql`
     select a.code id_adherent, a.civilite, a.nom, a.prenoms, a.email, a.mobile, a.telephone, m.code code_magasin, m.denomination magasin,
