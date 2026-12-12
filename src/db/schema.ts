@@ -118,3 +118,31 @@ export const loginAttempts = pgTable("login_attempts", {
   success: boolean("success").notNull(),
   at: timestamp("at").notNull().defaultNow(),
 });
+
+// ---------------------------------------------------------------- messagerie
+// Liens envoyés par e-mail : connexion directe (adhérent) et réinitialisation du mot de passe.
+// On ne stocke que l'empreinte SHA-256 du jeton.
+export const loginTokens = pgTable("login_tokens", {
+  id: serial("id").primaryKey(),
+  tokenHash: text("token_hash").notNull().unique(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  purpose: text("purpose").notNull(), // login | reset
+  expiresAt: timestamp("expires_at").notNull(),
+  usedAt: timestamp("used_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Réglage des relances automatiques par campagne (jc.pack)
+export const reminderSettings = pgTable("reminder_settings", {
+  packId: integer("pack_id").primaryKey(),
+  enabled: boolean("enabled").notNull().default(true),
+  days: text("days").notNull().default("10,5,1"),
+  sms: boolean("sms").notNull().default(true),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+// Envois déjà faits, pour ne jamais envoyer deux fois la même relance
+export const messageDedup = pgTable("message_dedup", {
+  key: text("key").primaryKey(),
+  at: timestamp("at").notNull().defaultNow(),
+});

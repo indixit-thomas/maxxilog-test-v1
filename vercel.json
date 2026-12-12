@@ -1,3 +1,12 @@
 {
-  "regions": ["fra1"]
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["fra1"],
+  "schedules": {
+    "relances-quotidiennes": {
+      "schedule": "7 8 * * *",
+      "timezone": "Europe/Paris",
+      "path": "/api/relances",
+      "requestMethod": "GET"
+    }
+  }
 }

@@ -1,4 +1,35 @@
-import { Soon, PageTitle } from "@/components/ui";
+import { Suspense } from "react";
+import { Card, PageTitle } from "@/components/ui";
+import { requireAdmin } from "@/lib/auth";
+import { q } from "@/lib/jc";
+import { lateMembers, packMembers } from "@/lib/campaign-messages";
+import { CommTabs, ModeBanner } from "./parts";
+import { SendForm, type PackChoice } from "./SendForm";
+
+async function Form() {
+  await requireAdmin();
+  const packs = await q<{ id: number; name: string; open: boolean }>(
+    `select id, name, coalesce(validity_end_date, order_deadline) >= now()::date open from jc.pack where pack_version = 3
+      order by validity_start_date desc limit 15`);
+  const choices: PackChoice[] = [];
+  for (const p of packs) {
+    const m = await packMembers(p.id);
+    choices.push({ id: p.id, name: p.name, open: p.open, counts: {
+      tous: m.length, commande: lateMembers(m, "commande").length, livraison: lateMembers(m, "livraison").length, facturation: lateMembers(m, "facturation").length,
+    } });
+  }
+  return <SendForm packs={choices} />;
+}
+
 export default function Page() {
-  return (<><PageTitle dot={false}>Communication</PageTitle><Soon what="Communication" /></>);
+  return (
+    <>
+      <PageTitle dot={false}>Communication</PageTitle>
+      <CommTabs active="/communication" />
+      <Suspense fallback={null}><ModeBanner /></Suspense>
+      <Card title="Envoyer un message aux adhérents">
+        <Suspense fallback={<p className="p-5">Chargement…</p>}><Form /></Suspense>
+      </Card>
+    </>
+  );
 }

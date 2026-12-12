@@ -27,7 +27,12 @@ const MENU: Item[] = [
     { label: "Points de livraison", href: "/referentiel/points-de-livraison" },
     { label: "Repiquages", href: "/referentiel/repiquages" },
   ] },
-  { label: "Communication", icon: <FaBullhorn />, children: [{ label: "Envoi de messages", href: "/communication" }] },
+  { label: "Communication", icon: <FaBullhorn />, children: [
+    { label: "Envoi de messages", href: "/communication" },
+    { label: "Relances automatiques", href: "/communication/relances" },
+    { label: "Journal des envois", href: "/communication/journal" },
+    { label: "Paramètres d'envoi", href: "/communication/parametres" },
+  ] },
   { label: "Devis transport", href: "/devis-transport", icon: <FaTruck /> },
 ];
 

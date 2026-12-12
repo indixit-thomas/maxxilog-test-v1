@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import type { PoolClient } from "pg";
 import { getMember } from "@/lib/member";
-import { tx } from "@/lib/jc";
+import { q, tx } from "@/lib/jc";
+import { sendOrderConfirmation } from "@/lib/campaign-messages";
 import { isOpen, lineAmount, loadOrderContext, roundUp } from "@/lib/commande";
 
 export type StepState = { error?: string; ok?: string; notes?: string[] } | undefined;
@@ -185,6 +186,15 @@ export async function validateOrder(slug: string, _: StepState): Promise<StepSta
   if (!order || !steps.s1 || !steps.s2 || !steps.s3) return { error: "Terminez les étapes 1, 2 et 3 avant de valider." };
   if (!isOpen(pack, pack.order_deadline)) return { error: "La campagne n'est plus ouverte aux commandes." };
   await tx((c) => c.query(`update jc.order_pack set is_draft = false, updated_by = $2, updated_at = now() where id = $1`, [order.id, m.jcUserId]));
+  // E-mail (et SMS) de confirmation : un échec d'envoi ne doit jamais bloquer la validation
+  let mailNote = "";
+  try {
+    const [prev] = await q(`select 1 from jc.sender_log where orders_id = $1 and subject like '%Confirmation de%commande%' and succes limit 1`, [order.id]);
+    const r = await sendOrderConfirmation(m.jcUserId, slug, !!prev);
+    if (r && (r.email === "envoye" || r.email === "simule")) mailNote = " Un e-mail de confirmation vous a été envoyé.";
+  } catch (e) {
+    console.error("Confirmation de commande :", e);
+  }
   refresh();
-  return { ok: "Votre commande est validée." };
+  return { ok: `Votre commande est validée.${mailNote}` };
 }

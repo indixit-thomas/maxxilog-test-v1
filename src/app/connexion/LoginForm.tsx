@@ -1,5 +1,6 @@
 "use client";
 import { useActionState } from "react";
+import Link from "next/link";
 import { login } from "@/lib/auth-actions";
 
 export function LoginForm() {
@@ -14,6 +15,7 @@ export function LoginForm() {
       </label>
       {state?.error && <p role="alert" className="text-red">{state.error}</p>}
       <button disabled={pending} className="btn-solid w-full justify-center disabled:opacity-60">{pending ? "Connexion…" : "Se connecter"}</button>
+      <p className="text-center text-[13px]"><Link href="/mot-de-passe-oublie" className="text-brand underline">Mot de passe oublié ?</Link></p>
     </form>
   );
 }
