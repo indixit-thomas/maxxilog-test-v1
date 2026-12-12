@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 // Vérification optimiste : sans cookie de session, on renvoie vers la page de connexion.
 // La vérification réelle (signature, expiration, compte actif, rôle) est faite côté serveur dans src/lib/auth.ts.
-const PUBLIC = ["/connexion", "/api/import-historique"];
+const PUBLIC = ["/connexion"];
 
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
