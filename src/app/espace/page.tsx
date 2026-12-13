@@ -1,48 +1,60 @@
 import { Suspense } from "react";
-import { NewsBlock } from "@/components/NewsBlock";
 import Link from "next/link";
-import { FaShoppingCart, FaHistory, FaUser } from "react-icons/fa";
+import { OrigNews } from "@/components/orig/OrigNews";
 import { getMember } from "@/lib/member";
+import { getMemberPacks } from "@/lib/commande";
+import { title } from "@/lib/text";
 
-async function Hello() {
+async function Welcome() {
   const m = await getMember();
-  return <>Bonjour {m.civilite} {m.prenom} {m.nom}</>;
+  const { open } = await getMemberPacks(m.jcUserId);
+  return (
+    <>
+      <div className="identifiant">Bonjour {m.civilite} {title(m.prenom)} {title(m.nom)}</div>
+      <h1>Bienvenue sur votre application marketing dédiée à la<br /><b>Gestion de vos catalogues publicitaires</b></h1>
+      {open.length > 0 && <Link className="btn btn-bleu-bordure" href="/espace/campagnes"><i className="fa fa-book" aria-hidden="true" />Commander des catalogues</Link>}{" "}
+      <Link className="btn btn-bleu-bordure" href="/espace/historique"><i className="fa fa-book" aria-hidden="true" />Consulter mon historique</Link>{" "}
+      <Link className="btn btn-bleu-bordure" href="/espace/informations"><i className="fa fa-user" aria-hidden="true" />Consulter mes informations</Link>
+    </>
+  );
 }
 
-const STEPS = [
-  ["Étape 1", "Je saisis mes quantités et mes repiquages pour chacun de mes magasins."],
-  ["Étape 2", "Je choisis mes lieux de livraison."],
-  ["Étape 3", "Je répartis la facturation entre mes sociétés."],
-  ["Récapitulatif", "Je vérifie mon budget indicatif et je valide ma commande."],
-];
-
+/** Accueil adhérent (home/memberHome.html.twig). */
 export default function EspaceAccueil() {
   return (
-    <div className="bg-white px-5 pt-12 pb-12 text-center">
-      <Suspense fallback={null}><NewsBlock role="ROLE_MEMBER" /></Suspense>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/img/accueil-catalogues.png" alt="Catalogues JouéClub" className="mx-auto h-[265px]" />
-      <p className="mt-14 h-8 text-[21px] italic"><Suspense><Hello /></Suspense></p>
-      <p className="mt-4 text-[32px] leading-[48px]">
-        Bienvenue sur votre application marketing dédiée à la<br />
-        <b className="font-semibold">Gestion des opérations catalogues publicitaires</b>
-      </p>
-      <div className="mt-12 flex flex-wrap justify-center gap-5">
-        <Link href="/espace/campagnes" className="btn-solid px-7 py-4"><FaShoppingCart /> Commander des catalogues</Link>
-        <Link href="/espace/historique" className="btn-outline px-7 py-4"><FaHistory /> Consulter mon historique</Link>
-        <Link href="/espace/informations" className="btn-outline px-7 py-4"><FaUser /> Consulter mes informations</Link>
+    <>
+      <Suspense fallback={null}><OrigNews role="ROLE_MEMBER" /></Suspense>
+      <div id="page-accueil" className="padding">
+        <div className="row">
+          <div className="col-12">
+            <div className="bienvenue box p-a-lg text-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/img/joueclub-magazines-bienvenue.jpg" alt="Bienvenue sur votre application marketing Joué Club" />
+              <Suspense fallback={<h1>Bienvenue sur votre application marketing dédiée à la<br /><b>Gestion de vos catalogues publicitaires</b></h1>}><Welcome /></Suspense>
+            </div>
+            <div className="bienvenue-info box p-a-lg">
+              <h2 className="aide col-12 text-center m-b-lg">Besoin d&apos;aide pour utiliser la plateforme ?</h2>
+              <div id="guide-pdf" className="text-center m-y-lg col-12 col-md-12">
+                <span>Guide PDF</span>
+                <a href="/guide">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/img/joueclub-guide.png" alt="Guide PDF Joué Club" />
+                </a>
+                <a className="btn btn-bleu-bordure" href="/guide"><i className="fa fa-download" />Cliquez pour télécharger</a>
+              </div>
+              <div className="notice m-t-lg col-12 col-md-6">
+                <h2>Une application simple pour <b>gérer vos commandes de catalogues en 4 étapes</b></h2>
+                <ol>
+                  <li>Déterminez le <b>nombre d&apos;exemplaires à commander</b></li>
+                  <li>Choisissez votre <b>point de livraison</b></li>
+                  <li>Ajustez vos préférences de <b>facturation</b></li>
+                  <li>Suivez <b>l&apos;état d&apos;avancement de votre commande</b></li>
+                </ol>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
-      <div className="mx-auto mt-14 max-w-[760px] text-left">
-        <p className="mb-4 text-[18px] font-semibold">Pour commander, 4 étapes :</p>
-        <ol className="space-y-3">
-          {STEPS.map(([t, d], i) => (
-            <li key={t} className="flex items-start gap-4">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-white">{i + 1}</span>
-              <span className="pt-1"><b>{t}</b> – {d}</span>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </div>
+    </>
   );
 }

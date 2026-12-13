@@ -24,6 +24,7 @@ export type Operation = {
   /** visuel de couverture */
   image: string | null;
   catalog_delivery_start_date: string | null; catalog_delivery_end_date: string | null;
+  catalog_validity_start_date: string | null; catalog_validity_end_date: string | null;
   /** paramètres de l'opération */
   has_repiquage: boolean; from_hq: boolean; hq_repiquage_id: number | null; hq_repiquage: string | null; is_order_not_mandatory: boolean;
 };

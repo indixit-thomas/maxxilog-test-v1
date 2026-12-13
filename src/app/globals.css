@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@layer orig; /* feuilles de style d'origine (src/styles/orig.css), prioritaires sur Tailwind */
 
 @theme inline {
   --font-sans: var(--font-montserrat);

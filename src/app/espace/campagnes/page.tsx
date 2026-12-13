@@ -1,52 +1,72 @@
 import { Suspense } from "react";
-import { PageTitle, Band, fmtDate } from "@/components/ui";
-import { StepCards } from "@/components/espace/StepCards";
-import { OperationSheet } from "@/components/espace/OperationSheet";
-import { Cover } from "@/components/Cover";
+import { PackSteps } from "@/components/orig/PackSteps";
+import { Collapse } from "@/components/orig/Collapse";
+import { fmtDate } from "@/components/ui";
 import { getMember } from "@/lib/member";
 import { getMemberPacks, loadOrderContext } from "@/lib/commande";
+import { visualUrl } from "@/lib/visuals";
+import { sanitizeHtml } from "@/lib/html";
 
 async function PackBlock({ uid, slug }: { uid: number; slug: string }) {
   const c = await loadOrderContext(uid, slug);
   if (!c) return null;
-  const { pack, ops, steps, order } = c;
+  const { pack, ops, steps } = c;
   return (
-    <section className="mx-5 mb-8 bg-white">
-      <Band>
-        <span className="badge-red mr-3">{pack.slug}</span>
-        {pack.name}
-        <span className="ml-3 text-[15px] font-normal opacity-90">du {fmtDate(pack.validity_start_date)} au {fmtDate(pack.validity_end_date)}</span>
-      </Band>
-      {pack.description && <div className="prose max-w-none px-5 pt-4 text-[14px]" dangerouslySetInnerHTML={{ __html: pack.description }} />}
-      {ops.some((o) => o.image) && (
-        <div className="flex flex-wrap gap-6 px-5 pt-5">
-          {ops.map((o) => <figure key={o.id} className="text-center"><Cover image={o.image} name={o.name} className="h-[180px]" /><figcaption className="mt-1 text-[13px]">{o.name}</figcaption></figure>)}
+    <div className="campagne box p-a-lg">
+      <div className="row">
+        <div className="etapes col-md-12">
+          <div className="titre-campagne">
+            <h3 className="text-center text-md-left">Campagne {pack.name}</h3>
+            <div className="date-campagne">Du {fmtDate(pack.validity_start_date)} au {fmtDate(pack.validity_end_date)}</div>
+          </div>
+          <div className="row liste-operations-campagne">
+            <div className="col-12"><h4 className="p-y-md">Opérations concernées par cette campagne :</h4></div>
+            {ops.map((o) => (
+              <div key={o.id} className="col-md-2 text-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {o.image && <img className="img-responsive img-op" src={visualUrl(o.image)!} alt={`Opération ${o.name}`} />}
+                <h5>{o.name}</h5>
+                <p dangerouslySetInnerHTML={{ __html: sanitizeHtml(o.description ?? "") }} />
+                {o.catalog_validity_start_date && <p>Valide du {fmtDate(o.catalog_validity_start_date)} au {fmtDate(o.catalog_validity_end_date)}</p>}
+              </div>
+            ))}
+          </div>
+          <PackSteps slug={pack.slug} steps={steps} />
         </div>
-      )}
-      <StepCards pack={pack} steps={steps} />
-      {order && !order.is_draft && <p className="px-5 pb-2 text-[14px] font-semibold text-teal">Commande validée{order.updated_at ? ` (dernière modification le ${order.updated_at})` : ""}.</p>}
-      {order?.no_order_all && <p className="px-5 pb-2 text-[14px] text-gray-600">Vous avez indiqué ne pas commander sur cette campagne.</p>}
-      <details className="px-5 pb-5">
-        <summary className="cursor-pointer py-2 text-[15px] font-semibold text-brand">Détails de la campagne – opérations concernées</summary>
-        {ops.map((o) => <OperationSheet key={o.id} op={o} />)}
-      </details>
-    </section>
+      </div>
+      <Collapse id={`collapse-${pack.id}`} className="details text-center bleu"
+        label={<>Détails de la campagne<br /><i className="fa fa-chevron-down rotate" aria-hidden="true" /></>}>
+        <div className="row">
+          <div className="col-md-6 description">
+            <h4>Description de la {pack.name}</h4>
+            <p dangerouslySetInnerHTML={{ __html: sanitizeHtml(pack.description ?? "") }} />
+          </div>
+          <div className="col-md-6 pdf" />
+        </div>
+      </Collapse>
+    </div>
   );
 }
 
 async function List() {
   const m = await getMember();
   const { open } = await getMemberPacks(m.jcUserId);
-  if (!open.length)
-    return <p className="mx-5 bg-white p-10 text-center text-gray-500">Aucune campagne n&apos;est ouverte en ce moment. Retrouvez vos commandes passées dans « Mon Historique ».</p>;
   return <>{open.map((p) => <PackBlock key={p.id} uid={m.jcUserId} slug={p.slug} />)}</>;
 }
 
+/** Campagnes en cours (pack/index.html.twig). */
 export default function Campagnes() {
   return (
-    <>
-      <PageTitle>Gestion des Campagnes</PageTitle>
-      <Suspense fallback={<p className="px-5">Chargement…</p>}><List /></Suspense>
-    </>
+    <div id="page-operations" className="padding">
+      <div className="row"><div className="col-12"><h1>Gestion des Campagnes</h1></div></div>
+      <section id="campagne-cours">
+        <div className="row">
+          <div className="col-12">
+            <h2>Campagnes en cours</h2>
+            <Suspense fallback={null}><List /></Suspense>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }
