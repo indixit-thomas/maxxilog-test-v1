@@ -36,7 +36,7 @@ function StepCard({ c }: { c: Card }) {
 export function PackSteps({ slug, steps }: { slug: string; steps: Steps }) {
   const base = `/espace/campagnes/${encodeURIComponent(slug)}`;
   const cards: Card[] = [
-    { n: "ÉTAPE 1", cls: "etape1", icon: "fa-cubes", todo: "Renseignez vos quantités et repiquages Catalogues", done: "Vos quantités et repiquages Catalogues sont enregistrés", href: `${base}/etape-1`, ready: true, ok: steps.s1 },
+    { n: "ÉTAPE 1", cls: "etape1", icon: "fa-cubes", todo: "Renseignez vos quantités et repiquages Catalogues", done: "Vos quantités et repiquages Catalogues sont enregistrés", href: `${base}/sommaire`, ready: true, ok: steps.s1 },
     { n: "ÉTAPE 2", cls: "etape2", icon: "fa-map-marker", todo: "Renseignez les lieux de livraison des Catalogues", done: "Vos lieux de livraison des Catalogues sont enregistrés", href: `${base}/etape-2`, ready: steps.s1, ok: steps.s2 },
     { n: "ÉTAPE 3", cls: "etape3", icon: "fa-eur", todo: "Ajustez vos paramètres de facturation", done: "Vos paramètres de facturation sont enregistrés", href: `${base}/etape-3`, ready: steps.s2, ok: steps.s3 },
   ];

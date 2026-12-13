@@ -4,6 +4,8 @@ import { requireAdmin } from "@/lib/auth";
 import { IMPORT_TYPES, importHistory, importableOperations } from "@/lib/imports";
 import { ImportForm } from "./ImportForm";
 import { VisualImport } from "./VisualImport";
+import { GuideUpload } from "./GuideUpload";
+import { guideInfo } from "@/lib/guide";
 import { q } from "@/lib/jc";
 
 async function Form() {
@@ -39,6 +41,15 @@ async function VisualStatus() {
   </p>;
 }
 
+async function GuideStatus() {
+  await requireAdmin();
+  const g = await guideInfo();
+  return <p className="px-8 pt-5 text-[13px] text-gray-600">
+    {g.parts ? <>Guide en ligne : {(g.size / 1024 / 1024).toFixed(1).replace(".", ",")} Mo, envoyé le {g.at}. <a className="text-brand underline" href="/guide">Télécharger</a></>
+      : "Aucun guide en ligne : le lien « Guide PDF » de l'accueil adhérent ne fonctionne pas encore. Envoyez le fichier « public/docs/Guide USER Appli V1.0.pdf » de l'ancien outil."}
+  </p>;
+}
+
 export default function Page() {
   return (
     <>
@@ -52,6 +63,10 @@ export default function Page() {
           <Suspense fallback={<p className="p-6">Chargement…</p>}><VisualStatus /></Suspense>
           <VisualImport />
           <p className="px-8 pb-5 text-[13px] text-gray-600">Pour une nouvelle opération, ajoutez le visuel directement dans sa fiche (Catalogue → Gestion des campagnes → opérations).</p>
+        </Card>
+        <Card title="Guide utilisateur (PDF)">
+          <Suspense fallback={<p className="p-6">Chargement…</p>}><GuideStatus /></Suspense>
+          <GuideUpload />
         </Card>
         <Card title="Historique des imports"><Suspense fallback={<p className="p-6">Chargement…</p>}><History /></Suspense></Card>
       </div>

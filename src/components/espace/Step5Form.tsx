@@ -3,22 +3,37 @@ import { useActionState } from "react";
 import { saveStep5, type StepState } from "@/app/espace/campagnes/[slug]/actions";
 import { Feedback } from "./common";
 
-/** Étape 5 « Options » de l'outil d'origine : souhait d'être contacté par le Service Carte Magique. */
+/** Étape 5 « Options » (order_pack/step5/step5_options_contact.html.twig) : souhait d'être contacté par le Service Carte Magique. */
 export function Step5Form({ slug, packName, editable, contact }: { slug: string; packName: string; editable: boolean; contact: boolean | null }) {
   const [state, action, pending] = useActionState<StepState, FormData>(saveStep5.bind(null, slug), undefined);
   return (
-    <form action={action} className="px-5 pb-6 text-[14px]">
-      <h2 className="mb-1 text-[18px] font-semibold text-brand">Renseigner vos Options Carte Magique</h2>
-      <h3 className="mb-4 text-[15px] text-gray-700">Préférences des Options Carte Magique pour votre Commande {packName}</h3>
-      <fieldset disabled={!editable || pending}>
-        <legend className="mb-3 font-semibold">
-          Je souhaite être contacté prochainement par le Service Carte Magique pour participer à une campagne email, sms, ... sur cette Opération
-        </legend>
-        <label className="mr-8 inline-flex items-center gap-2"><input type="radio" name="contact" value="1" defaultChecked={contact === true} /> Oui</label>
-        <label className="inline-flex items-center gap-2"><input type="radio" name="contact" value="0" defaultChecked={contact !== true} /> Non</label>
-      </fieldset>
-      {editable && <div className="mt-6 text-right"><button className="btn-solid px-7 py-3" disabled={pending}>{pending ? "Enregistrement…" : "Valider et Passer à l'étape suivante"}</button></div>}
+    <form action={action}>
       <Feedback state={state} />
+      <div className="box p-a-lg">
+        <h3>Préférences des Options Carte Magique pour votre Commande {packName}</h3>
+        <div className="row row-sm">
+          <div className="col">
+            <fieldset id="orderContactIsContactRequiredDiv" disabled={!editable || pending}>
+              <label>Je souhaite être contacté prochainement par le Service Carte Magique pour participer à une campagne email, sms, ... sur cette Opération</label>
+              <div className="md-switch">
+                <input type="radio" id="contact_1" name="contact" required defaultChecked={contact === true} className="form-check-input has-value" value="1" />
+                <i className="green" />
+                <label htmlFor="contact_1">Oui</label>
+              </div>
+              <div className="md-switch">
+                <input type="radio" id="contact_0" name="contact" required defaultChecked={contact !== true} className="form-check-input has-value" value="0" />
+                <i className="orange" />
+                <label htmlFor="contact_0">Non</label>
+              </div>
+            </fieldset>
+          </div>
+        </div>
+      </div>
+      {editable && (
+        <div className="text-center m-t-md actions">
+          <button type="submit" className="btn danger p-x-md" disabled={pending}>Valider et Passer à l&apos;étape suivante</button>
+        </div>
+      )}
     </form>
   );
 }

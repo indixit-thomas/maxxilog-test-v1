@@ -14,7 +14,7 @@ async function Aside() {
 
 async function HeaderGreeting() {
   const m = await getMember();
-  return <>Bonjour {m.civilite} {title(m.prenom)} {title(m.nom)}</>;
+  return <>Bonjour {m.civiliteLongue} {title(m.prenom)} {title(m.nom)}</>;
 }
 
 async function AdminBanner() {

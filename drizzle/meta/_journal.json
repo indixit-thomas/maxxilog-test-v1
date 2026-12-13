@@ -57,6 +57,13 @@
       "when": 1797162930471,
       "tag": "0007_heure_paris",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797165955658,
+      "tag": "0008_uneven_wildside",
+      "breakpoints": true
     }
   ]
 }

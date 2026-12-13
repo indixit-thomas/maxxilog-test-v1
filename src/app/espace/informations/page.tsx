@@ -1,76 +1,159 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { Card, PageTitle } from "@/components/ui";
+import { Flash } from "@/components/orig/Flash";
 import { getMember } from "@/lib/member";
-import { getCompanies, getMemberInfo, getPoints, getStoreRepiquageList, getStores } from "@/lib/commande";
-import { PrefsForm, Tabs } from "./Tabs";
+import { q } from "@/lib/jc";
+import { title } from "@/lib/text";
+import { DelegationForm, PrefsForm } from "./Forms";
 
-const Field = ({ k, v }: { k: string; v: React.ReactNode }) => (
-  <div className="flex gap-4 border-b border-gray-100 py-2 text-[14px]"><dt className="w-56 text-gray-500">{k}</dt><dd>{v || "–"}</dd></div>
-);
-const Support = () => <p className="mt-4 text-[13px] text-gray-500">Pour toute modification, merci de contacter le service support.</p>;
+const Note = () => <div className="note">Pour toute modification, merci de contacter le service support.</div>;
 
 async function Content() {
   const m = await getMember();
-  const [info, companies, stores, reps] = await Promise.all([getMemberInfo(m.jcUserId), getCompanies(m.jcUserId), getStores(m.jcUserId), getStoreRepiquageList(m.jcUserId)]);
-  const points = await getPoints(stores.map((s) => s.id));
+  const uid = m.jcUserId;
+  const [[u], stores, reps, points] = await Promise.all([
+    q<{ username: string; name: string; surnames: string | null; email: string | null; phone_number: string | null; cellphone: string | null; fax: string | null;
+        accept_email: boolean; accept_sms: boolean; is_substitute: boolean | null; substitute: string | null }>(
+      `select username, name, surnames, email, phone_number, cellphone, fax, coalesce(accept_email, false) accept_email,
+              coalesce(accept_sms, false) accept_sms, is_substitute, substitute from jc."user" where id = $1`, [uid]),
+    q<{ id: number; company: string; name: string; address: string | null; zip_code: string | null; city: string | null; phone_number: string | null; email: string | null }>(
+      `select s.id, c.name company, s.name, s.address, s.zip_code, s.city, s.phone_number, s.email from jc.stores s
+         join jc.companies c on c.id = s.company_id and c.is_active join jc.user_company uc on uc.company_id = c.id and uc.user_id = $1
+        where s.is_active order by c.id, s.id`, [uid]),
+    // Repiquages sélectionnables par l'adhérent : neutres d'abord, puis ceux au choix de l'adhérent (tri type puis nom).
+    q<{ type: string; name: string; is_for_all: boolean; stores: string }>(
+      `select t.name type, r.name, coalesce(r.is_for_all, false) is_for_all,
+              (select string_agg(s2.name, ' , ' order by s2.id) from jc.repiquages_stores rs2 join jc.stores s2 on s2.id = rs2.store_id where rs2.repiquage_id = r.id) stores
+         from jc.repiquages r join jc.repiquage_types t on t.id = r.repiquage_type_id
+        where r.is_active and (t.code = 'NEUTRE' or t.is_member_choice) and exists (
+          select 1 from jc.repiquages_stores rs join jc.stores s on s.id = rs.store_id and s.is_active
+            join jc.companies c on c.id = s.company_id and c.is_active join jc.user_company uc on uc.company_id = c.id and uc.user_id = $1
+           where rs.repiquage_id = r.id)
+        order by (t.code <> 'NEUTRE'), t.name, r.name`, [uid]),
+    q<{ type: string | null; name: string; address: string | null; zip_code: string | null; city: string | null; contact_name: string | null; phone_number: string | null; comment: string | null }>(
+      `select t.label type, dp.name, dp.address, dp.zip_code, dp.city, dp.contact_name, dp.phone_number, dp.comment
+         from jc.delivery_points dp left join jc.delivery_point_type t on t.id = dp.delivery_point_type_id
+        where dp.is_active and exists (
+          select 1 from jc.delivery_point_store dps join jc.stores s on s.id = dps.store_id and s.is_active
+            join jc.companies c on c.id = s.company_id and c.is_active join jc.user_company uc on uc.company_id = c.id and uc.user_id = $1
+           where dps.delivery_point_id = dp.id)
+        order by dp.delivery_point_type_id, dp.pdl_company, dp.code`, [uid]),
+  ]);
   return (
-    <Tabs tabs={[
-      { key: "coord", label: "Vos coordonnées", content: (
-        <>
-          <dl className="max-w-[760px]">
-            <Field k="Identifiant adhérent" v={info.adherent_code} />
-            <Field k="Civilité" v={info.civility} />
-            <Field k="Nom" v={info.name} /><Field k="Prénom" v={info.surnames} />
-            <Field k="Email" v={info.email} /><Field k="Téléphone" v={info.phone_number} /><Field k="Portable" v={info.cellphone} />
-            <Field k="Version de catalogue" v={info.catalog_version} />
-          </dl>
-          <Support />
-          <PrefsForm mail={info.accept_email} sms={info.accept_sms} isSub={!!info.is_substitute} substitute={info.substitute ?? ""} />
-        </>
-      ) },
-      { key: "acces", label: "Accès au compte", content: (
-        <dl className="max-w-[760px]">
-          <Field k="Identifiant attribué" v={info.adherent_code} />
-          <Field k="Mot de passe" v={m.asAdmin ? "– (consultation par un administrateur)" : <Link className="text-brand underline" href="/mon-compte">Modifier mon mot de passe</Link>} />
-        </dl>
-      ) },
-      { key: "soc", label: "Sociétés et magasins", content: (
-        <>
-          {companies.map((c) => (
-            <div key={c.id} className="mb-4">
-              <p className="font-semibold">{c.name}{c.code ? ` – ${c.code}` : ""}</p>
-              <ul className="ml-5 list-disc text-[14px]">{stores.filter((s) => s.company_id === c.id).map((s) => <li key={s.id}>{s.name} (code {s.code}){s.city ? ` – ${s.city}` : ""}</li>)}</ul>
+    <>
+      <section id="coordonnees">
+        <div className="row">
+          <div className="col-xs-12 col-md-6">
+            <h2>Informations adhérent</h2>
+            <div className="box p-a-md">
+              <ul className="list-unstyled">
+                <li>Nom : <span>{title(u.name)}</span></li>
+                <li>Prénoms : <span>{title(u.surnames)}</span></li>
+                <li>E-mail : <span>{u.email}</span></li>
+                <li>Tél. fixe : <span>{u.phone_number}</span></li>
+                {u.cellphone && <li>Tél. portable : <span>{u.cellphone}</span></li>}
+                {u.fax && <li>Fax : <span>{u.fax}</span></li>}
+              </ul>
+              <Note />
+              <PrefsForm mail={u.accept_email} sms={u.accept_sms} />
             </div>
-          ))}
-          <Support />
-        </>
-      ) },
-      { key: "rep", label: "Options de repiquage", content: (
-        <>
-          {reps.length ? (
-            <table className="w-full max-w-[760px] text-[14px]"><thead className="bg-gray-50 text-left"><tr><th className="px-3 py-2">Magasin</th><th className="px-3 py-2">Repiquage adhérent</th></tr></thead>
-              <tbody>{reps.map((r, i) => <tr key={i} className="border-t border-gray-100"><td className="px-3 py-2">{r.store} ({r.code})</td><td className="px-3 py-2">{r.repiquage}</td></tr>)}</tbody></table>
-          ) : <p className="text-gray-500">Aucun repiquage adhérent. Les repiquages Neutre, National et Régional sont disponibles pour tous les magasins.</p>}
-          <Support />
-        </>
-      ) },
-      { key: "pdl", label: "Points de livraison", content: (
-        <>
-          <table className="w-full text-[14px]"><thead className="bg-gray-50 text-left"><tr><th className="px-3 py-2">Magasin</th><th className="px-3 py-2">Lieu</th><th className="px-3 py-2">Type</th><th className="px-3 py-2">Ville</th></tr></thead>
-            <tbody>{points.own.map((p, i) => <tr key={i} className="border-t border-gray-100"><td className="px-3 py-2">{stores.find((s) => s.id === p.store_id)?.name}</td><td className="px-3 py-2">{p.name}</td><td className="px-3 py-2">{p.type}</td><td className="px-3 py-2">{p.zip_code} {p.city}</td></tr>)}</tbody></table>
-          <Support />
-        </>
-      ) },
-    ]} />
+          </div>
+          <div className="col-xs-12 col-md-6">
+            <h2>Informations de délégation</h2>
+            <DelegationForm isSub={!!u.is_substitute} substitute={u.substitute ?? ""} />
+          </div>
+        </div>
+      </section>
+      <section id="acces">
+        <div className="row"><div className="col-12">
+          <h2>Accès au compte</h2>
+          <div className="box p-a-md"><div className="row">
+            <div className="col-md-8">
+              Afin de vous connecter à votre compte, l&apos;identifiant <b>{u.username}</b> vous a été attribué automatiquement par le système.<br /><br />
+              Vous pouvez cependant <strong>modifier votre mot de passe</strong> en{" "}
+              {m.asAdmin ? <b className="bleu">cliquant ici.</b> : <Link href="/mon-compte" className="bleu"><b>cliquant ici.</b></Link>}
+            </div>
+            <div className="col-md-4 text-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="img-responsive" src="/img/joueclub-password.svg" alt="Récupérer son mot de passe sécurisé" />
+            </div>
+          </div></div>
+        </div></div>
+      </section>
+      <section id="societes-magasins">
+        <div className="row"><div className="col-12">
+          <h2>Sociétés et magasins</h2>
+          <div className="box p-a-md"><div className="row">
+            {stores.map((s) => (
+              <div key={s.id} className="col-md-4">
+                <h3>Société : {title(s.company)}</h3>
+                <ul className="list-unstyled">
+                  <li>Magasin(s) : <span>{title(s.name)}</span></li>
+                  <li>Adresse magasin : <span>{title(s.address)}</span></li>
+                  <li>CP magasin : <span>{s.zip_code}</span></li>
+                  <li>Ville magasin : <span>{title(s.city)}</span></li>
+                  <li>Tél. magasin : <span>{s.phone_number ?? ""}</span></li>
+                  <li>E-mail magasin : <span>{s.email ?? ""}</span></li>
+                </ul>
+              </div>
+            ))}
+            <div className="col-12"><Note /></div>
+          </div></div>
+        </div></div>
+      </section>
+      <section id="repiquage">
+        <div className="row"><div className="col-12">
+          <h2>Options de repiquage disponibles</h2>
+          <div className="box p-a-md"><div className="row">
+            <div className="col-12"><div className="table-responsive">
+              <table className="table table-striped">
+                <thead><tr><th scope="col">Type</th><th scope="col">Nom repiquage</th><th scope="col">Magasins concernés</th></tr></thead>
+                <tbody>{reps.map((r, i) => <tr key={i}><td>{r.type}</td><td>{r.name}</td><td>{r.is_for_all ? "Tous les magasins" : r.stores}</td></tr>)}</tbody>
+              </table>
+            </div></div>
+            <div className="col-12"><Note /></div>
+          </div></div>
+        </div></div>
+      </section>
+      <section id="livraison">
+        <div className="row"><div className="col-12">
+          <h2>Points de livraison spécifiques à l&apos;adhérent</h2>
+          <div className="box p-a-md"><div className="row">
+            <div className="col-12"><div className="table-responsive">
+              <table className="table table-striped">
+                <thead><tr><th scope="col">Type</th><th scope="col">Nom point de livraison</th><th scope="col">Adresse point de livraison</th>
+                  <th scope="col">Contact</th><th scope="col">Téléphone</th><th scope="col">Commentaire</th></tr></thead>
+                <tbody>{points.map((p, i) => (
+                  <tr key={i}><td>{p.type}</td><td>{title(p.name)}</td><td>{title(p.address)},  {p.zip_code} {title(p.city)}</td>
+                    <td>{p.contact_name}</td><td>{p.phone_number}</td><td>{p.comment}</td></tr>
+                ))}</tbody>
+              </table>
+            </div></div>
+            <div className="col-12"><Note /></div>
+          </div></div>
+        </div></div>
+      </section>
+    </>
   );
 }
 
 export default function Informations() {
   return (
-    <>
-      <PageTitle>Mes informations</PageTitle>
-      <Card className="mx-5"><Suspense fallback={<p className="p-5">Chargement…</p>}><Content /></Suspense></Card>
-    </>
+    <div id="page-informations" className="padding">
+      <div className="row"><div className="col-12">
+        <h1>Mes informations</h1>
+        <div className="nav-active-border bottom box p-a-md hidden-md-down">
+          <div className="nav nav-md">
+            <a className="nav-link" href="#coordonnees">Vos coordonnées</a>
+            <a className="nav-link" href="#acces">Accès au compte</a>
+            <a className="nav-link" href="#societes-magasins">Sociétés et magasins</a>
+            <a className="nav-link" href="#repiquage">Options de repiquage</a>
+            <a className="nav-link" href="#livraison">Points de livraison</a>
+          </div>
+        </div>
+      </div></div>
+      <Flash />
+      <Suspense fallback={<p>Chargement…</p>}><Content /></Suspense>
+    </div>
   );
 }

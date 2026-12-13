@@ -38,9 +38,12 @@ export const recipients = (m: Pick<MemberFollowup, "contact">, com: number) =>
   ({ email: com & 1 ? m.contact.email : null, phone: com & 2 ? m.contact.sms : null });
 
 /** Suppléants à mettre en copie des e-mails. */
+/** Adresses de délégation : une par ligne (anciennes saisies : virgules ou points-virgules). */
+const splitSubs = (v: string | null) => (v ?? "").split(/[\r\n,;]+/).map((x) => x.trim()).filter(Boolean);
+
 export async function substitutes(userIds: number[]) {
   const rows = await q<{ id: number; substitute: string | null }>(`select id, substitute from jc."user" where id = any($1::bigint[])`, [userIds]);
-  return new Map(rows.map((r) => [Number(r.id), r.substitute ? [r.substitute] : []]));
+  return new Map(rows.map((r) => [Number(r.id), splitSubs(r.substitute)]));
 }
 
 export const stepPath = (pack: string, etape: string) => `/espace/campagnes/${pack}/${etape}`;
@@ -91,6 +94,6 @@ export async function sendOrderRecap(jcUserId: number, packSlug: string) {
     const pdf = await buildRecapPdf(jcUserId, packSlug);
     if (pdf) attachments = [{ name: pdf.filename, content: pdf.buffer }];
   } catch (e) { console.error("Récapitulatif PDF :", e); }
-  return sendMessage({ ...recipients(contact, autoChannel(contact)), cc: u.substitute ? [u.substitute] : [], ...msg, attachments,
+  return sendMessage({ ...recipients(contact, autoChannel(contact)), cc: splitSubs(u.substitute), ...msg, attachments,
     userId: jcUserId, orderId: c.order.id, operationId: c.ops[0]?.id });
 }

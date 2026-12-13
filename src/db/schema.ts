@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, boolean, timestamp, customType } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, timestamp, customType, primaryKey } from "drizzle-orm/pg-core";
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
@@ -65,3 +65,11 @@ export const visuals = pgTable("visuals", {
   data: bytea("data").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+// Documents volumineux (guide utilisateur PDF), stockés par morceaux de 3 Mo pour rester sous la taille maximale des requêtes.
+export const documentChunks = pgTable("document_chunks", {
+  name: text("name").notNull(),
+  idx: integer("idx").notNull(),
+  data: bytea("data").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.name, t.idx] })]);

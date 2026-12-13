@@ -1,5 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { refresh } from "next/cache";
 import { getMember } from "@/lib/member";
 import { q, tx } from "@/lib/jc";
@@ -14,6 +15,14 @@ import {
 /** E-mail « Récapitulatif Campagne » quand la commande vient d'être terminée : un échec d'envoi ne bloque jamais la commande. */
 async function recap(uid: number, slug: string) {
   try { await sendOrderRecap(uid, slug); } catch (e) { console.error("Récapitulatif de commande :", e); }
+}
+
+/** Après un enregistrement réussi : message flash (lu par <Flash />) puis étape suivante, comme les redirections de l'original. */
+async function go(st: NonNullable<StepState>): Promise<StepState> {
+  if (st.ok) (await cookies()).set("flash", st.ok, { path: "/", maxAge: 60, sameSite: "lax" });
+  if (st.next) redirect(st.next);
+  refresh();
+  return undefined;
 }
 
 export type StepState = { error?: string; errors?: string[]; ok?: string; next?: string; nextLabel?: string } | undefined;
@@ -121,12 +130,12 @@ export async function saveStep1(slug: string, _: StepState, form: FormData): Pro
     }
   });
 
-  if (draft) { refresh(); return { ok: "La commande est sauvegardée mais non validée." }; }
+  if (draft) return go({ ok: "La commande est sauvegardée mais non validée.", next: "/espace/campagnes" });
   await recap(m.jcUserId, slug);
   refresh();
-  return noOrderAll
-    ? { ok: "La commande est prise en compte.", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" }
-    : { ok: "La commande est prise en compte.", next: `/espace/campagnes/${slug}/etape-2`, nextLabel: "Passer à l'étape 2" };
+  return go(noOrderAll
+    ? { ok: "La commande est prise en compte", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" }
+    : { ok: "La commande est prise en compte", next: `/espace/campagnes/${slug}/etape-2`, nextLabel: "Passer à l'étape 2" });
 }
 
 /** Contrôles de l'étape 1 (OrderPackValidator d'origine), sur les quantités saisies avant arrondi. */
@@ -213,9 +222,9 @@ export async function saveStep2(slug: string, _: StepState, form: FormData): Pro
   });
   await recap(m.jcUserId, slug);
   refresh();
-  return companies.length === 1
+  return go(companies.length === 1
     ? { ok: "Les choix de livraison et de distribution sont pris en compte. La facturation est prise en compte.", ...afterBilling(slug, ops) }
-    : { ok: "Les choix de livraison et de distribution sont pris en compte.", next: `/espace/campagnes/${slug}/etape-3`, nextLabel: "Passer à l'étape 3" };
+    : { ok: "Les choix de livraison et de distribution sont pris en compte.", next: `/espace/campagnes/${slug}/etape-3`, nextLabel: "Passer à l'étape 3" });
 }
 
 // ------------------------------------------------------------------ étape 3 : facturation
@@ -240,7 +249,7 @@ export async function saveStep3(slug: string, _: StepState, form: FormData): Pro
   });
   await recap(m.jcUserId, slug);
   refresh();
-  return { ok: "La facturation est prise en compte.", ...afterBilling(slug, ops) };
+  return go({ ok: "La facturation est prise en compte.", ...afterBilling(slug, ops) });
 }
 
 type Ops = Parameters<typeof cadencedOp>[0];
@@ -287,9 +296,9 @@ export async function saveStep4(slug: string, _: StepState, form: FormData): Pro
   });
   await recap(m.jcUserId, slug);
   refresh();
-  return refuse
+  return go(refuse
     ? { ok: "Le refus de livraison cadencée est pris en compte.", ...afterCadence(slug, ops) }
-    : { ok: "Les choix pour le devis transport sont pris en compte." };
+    : { ok: "Les choix pour le devis transport sont pris en compte." });
 }
 
 /** 4b : semaines et palettes de chaque point de vente ; le total des palettes doit correspondre à la quantité commandée. */
@@ -331,7 +340,7 @@ export async function saveStep4Plan(slug: string, _: StepState, form: FormData):
   });
   await recap(m.jcUserId, slug);
   refresh();
-  return { ok: "Les choix de livraisons cadencées sont pris en compte.", ...afterCadence(slug, ops) };
+  return go({ ok: "Les choix de livraisons cadencées sont pris en compte.", ...afterCadence(slug, ops) });
 }
 
 // ------------------------------------------------------------------ étape 5 : options Carte Magique
@@ -357,5 +366,5 @@ export async function saveStep5(slug: string, _: StepState, form: FormData): Pro
   }
   await recap(m.jcUserId, slug);
   refresh();
-  return { ok: "Les options sont prises en compte.", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" };
+  return go({ ok: "Les options sont prises en compte.", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" });
 }

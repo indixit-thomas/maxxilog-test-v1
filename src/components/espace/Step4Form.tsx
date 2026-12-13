@@ -2,8 +2,9 @@
 import { useActionState, useState } from "react";
 import { saveStep4, saveStep4Plan, type StepState } from "@/app/espace/campagnes/[slug]/actions";
 import { deliveryAmount, type Cadence, type Quotes } from "@/lib/commande-rules";
-import { fmtNum } from "@/components/ui";
-import { Feedback, eur, num } from "./common";
+import Link from "next/link";
+import { Modal } from "@/components/orig/Modal";
+import { Feedback, num } from "./common";
 
 export type Step4Store = { opo_id: number; store_id: number; name: string; qty: number; pallets: number };
 
@@ -13,37 +14,39 @@ export function Step4Choose({ slug, editable, opName, stores, cadences }: {
 }) {
   const [state, action, pending] = useActionState<StepState, FormData>(saveStep4.bind(null, slug), undefined);
   return (
-    <form action={action} className="px-5 pb-6 text-[14px]">
-      <h2 className="mb-3 text-[18px] font-semibold text-brand">Opération éligible à la livraison cadencée</h2>
-      <p className="mb-2 font-semibold">› Souhaitez-vous bénéficier d&apos;une livraison cadencée en magasin (en plusieurs fois) pour l&apos;opération Catalogue {opName} ?</p>
+    <form action={action}>
+      <Feedback state={state} />
+      <h3><b><i className="fa fa-chevron-right" aria-hidden="true" /> Souhaitez-vous bénéficier d&apos;une livraison cadencée en magasin (en plusieurs fois) pour l&apos;opération Catalogue {opName} ?</b></h3>
       <p>Il s&apos;agit d&apos;une option payante qui vous sera facturée directement par notre prestataire Maxxilog.</p>
-      <p>- Si vous ne souhaitez pas bénéficier de ce service, cliquez sur le bouton « Refuser et terminer ».</p>
-      <p className="mb-4">- Si vous souhaitez en bénéficier, faites votre choix de points de vente concernés dans le tableau ci-dessous :</p>
-      <table className="w-full max-w-[760px] border border-gray-200">
-        <thead className="bg-yellow-100 text-left">
-          <tr><th className="px-3 py-2">Point de vente</th><th className="px-3 py-2">Quantités commandées</th><th className="px-3 py-2 text-center">Livraison cadencée ?</th></tr>
-        </thead>
-        <tbody>
-          {stores.map((s) => (
-            <tr key={s.opo_id} className="border-t border-gray-100">
-              <td className="px-3 py-2">{s.name}</td>
-              <td className="px-3 py-2">{fmtNum(s.qty)} exemplaires</td>
-              <td className="px-3 py-2 text-center">
-                <input type="checkbox" name={`act_${s.opo_id}`} disabled={!editable || pending} aria-label={`Livraison cadencée pour ${s.name}`}
-                  defaultChecked={cadences.some((c) => c.opo_id === s.opo_id && c.active)} />
-              </td>
+      <p>- Si vous ne souhaitez pas bénéficier de ce service, cliquez sur le bouton &quot;Refuser et terminer&quot;.</p>
+      <p>- Si vous souhaitez en bénéficier, faites votre choix de points de vente concernés dans le tableau ci-dessous :</p>
+      <div className="table-responsive p-y-md">
+        <table className="table table-bordered table-hover table-sortable">
+          <tbody>
+            <tr>
+              <td className="bg-jaune"><b>Point de vente</b></td>
+              <td className="bg-jaune"><b>Quantités commandées</b></td>
+              <td className="bg-jaune"><b>Livraison cadencée ?</b></td>
             </tr>
-          ))}
-        </tbody>
-      </table>
+            {stores.map((s) => (
+              <tr key={s.opo_id}>
+                <td>{s.name}</td>
+                <td>{s.qty} exemplaires</td>
+                <td>
+                  <input type="checkbox" name={`act_${s.opo_id}`} disabled={!editable || pending} aria-label={`Livraison cadencée pour ${s.name}`}
+                    defaultChecked={cadences.some((c) => c.opo_id === s.opo_id && c.active)} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {editable && (
-        <div className="mt-5 flex justify-center gap-4">
-          <button name="intent" value="refuse" className="btn-outline px-6 py-3" disabled={pending}
-            onClick={(e) => { if (!confirm("Confirmez-vous le refus de la livraison cadencée ?")) e.preventDefault(); }}>Refuser et terminer</button>
-          <button name="intent" value="choose" className="btn-solid px-6 py-3" disabled={pending}>{pending ? "Enregistrement…" : "Valider"}</button>
+        <div className="col-12 text-center m-t-md actions">
+          <button name="intent" value="refuse" className="btn btn-rouge-bordure" disabled={pending}>Refuser et terminer</button>{" "}
+          <button name="intent" value="choose" className="btn btn-vert" disabled={pending}>Valider et continuer</button>
         </div>
       )}
-      <Feedback state={state} />
     </form>
   );
 }
@@ -53,6 +56,7 @@ export function Step4Plan({ slug, editable, stores, weeks, quotes, cadences }: {
   slug: string; editable: boolean; stores: Step4Store[]; weeks: { week: number; label: string }[]; quotes: Quotes; cadences: Cadence[];
 }) {
   const [state, action, pending] = useActionState<StepState, FormData>(saveStep4Plan.bind(null, slug), undefined);
+  const [confirm, setConfirm] = useState(false);
   const firstWeek = weeks[0]?.week ?? 0;
   const init = () => Object.fromEntries(stores.flatMap((s) => {
     const rows = cadences.find((c) => c.opo_id === s.opo_id)?.rows ?? [];
@@ -66,58 +70,73 @@ export function Step4Plan({ slug, editable, stores, weeks, quotes, cadences }: {
   };
 
   return (
-    <form action={action} className="px-5 pb-6 text-[14px]">
-      <h2 className="mb-4 text-[18px] font-semibold text-brand">Choisissez les cadences de livraison par points de vente</h2>
-      {stores.map((s) => {
-        const total = weeks.reduce((a, _, i) => a + num(v[`${s.opo_id}_${i}`]?.n), 0);
-        return (
-          <div key={s.opo_id} className="mb-8">
-            <h3 className="border-b border-gray-200 py-2 text-[16px] font-semibold">Point de vente : {s.name}</h3>
-            <p className="my-2 text-brand">› <b>Quantité initiale : {fmtNum(s.qty)} exemplaires</b> soit <b>{s.pallets} palettes</b></p>
-            <table className="w-full max-w-[900px] border border-gray-200">
-              <thead className="bg-gray-50 text-left">
-                <tr><th className="px-3 py-2">Période de livraison en magasin</th><th className="px-3 py-2">Nombre de palette(s) à livrer</th><th className="px-3 py-2 text-right">Montant</th></tr>
-              </thead>
-              <tbody>
-                {weeks.map((_, i) => {
-                  const k = `${s.opo_id}_${i}`;
-                  return (
-                    <tr key={k} className="border-t border-gray-100">
-                      <td className="px-3 py-2">
-                        <select name={`w_${k}`} className="input w-full" disabled={!editable || pending} value={v[k]?.w ?? ""}
-                          aria-label={`Semaine de la livraison ${i + 1} pour ${s.name}`}
-                          onChange={(e) => set(k, e.target.value ? { w: e.target.value } : { w: "", n: "" })}>
-                          <option value="">Choisir une semaine</option>
-                          {weeks.map((w) => <option key={w.week} value={w.week}>{w.label}</option>)}
-                        </select>
-                      </td>
-                      <td className="px-3 py-2">
-                        <input name={`n_${k}`} inputMode="numeric" className="input w-24 text-right" disabled={!editable || pending || !v[k]?.w}
-                          aria-label={`Palettes de la livraison ${i + 1} pour ${s.name}`}
-                          value={v[k]?.n ?? ""} onChange={(e) => set(k, { n: e.target.value.replace(/\D/g, "") })} /> palette(s)
-                      </td>
-                      <td className="px-3 py-2 text-right">{v[k]?.n ? eur(amount(s, i)) : ""}</td>
+    <form action={action}>
+      <Feedback state={state} />
+      <div className="pdv-wrapper mb-5">
+        {stores.map((s) => {
+          const total = weeks.reduce((a, _, i) => a + num(v[`${s.opo_id}_${i}`]?.n), 0);
+          return (
+            <div className="campagne-details-etape1" key={s.opo_id}>
+              <h4 className="pdv p-y-md">Point de vente : {s.name}</h4>
+              <div className="quantite-transport bleu"><b><i className="fa fa-chevron-right" aria-hidden="true" /> Quantité initiale : {s.qty} exemplaires</b> soit <b>{s.pallets} palettes</b></div>
+              <div className="table-responsive p-x-md">
+                <table className="table table-bordered table-hover table-sortable">
+                  <thead>
+                    <tr>
+                      <th scope="col">Période de livraison en magasin</th>
+                      <th scope="col">Nombre de palette(s) à livrer</th>
+                      <th scope="col">Montant</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {total !== s.pallets && total > 0 && <p className="mt-2 font-semibold text-red">La quantité de palettes saisie est incorrecte ({total} / {s.pallets}).</p>}
-            <p className="mt-3 text-right text-[16px] font-semibold text-brand">DEVIS POUR CE POINT DE VENTE : {eur(weeks.reduce((a, _, i) => a + amount(s, i), 0))}</p>
-          </div>
-        );
-      })}
-      {!quotes || stores.some((s) => !quotes[s.store_id]) ? (
-        <p className="mb-4 text-[13px] text-gray-500">Sans devis transport enregistré pour un point de vente, ses livraisons sont affichées à 0 €.</p>
-      ) : null}
-      <p className="mb-4 text-[13px] text-gray-500">La livraison de la première semaine ({weeks[0]?.label}) est offerte.</p>
+                  </thead>
+                  <tbody>
+                    {weeks.map((_, i) => {
+                      const k = `${s.opo_id}_${i}`;
+                      return (
+                        <tr key={k}>
+                          <td>
+                            <select name={`w_${k}`} className="form-control week-selector" disabled={!editable || pending} value={v[k]?.w ?? ""}
+                              aria-label={`Semaine de la livraison ${i + 1} pour ${s.name}`}
+                              onChange={(e) => set(k, e.target.value ? { w: e.target.value } : { w: "", n: "" })}>
+                              <option value="">Choisir une semaine</option>
+                              {weeks.map((w) => <option key={w.week} value={w.week}>{w.label}</option>)}
+                            </select>
+                          </td>
+                          <td>
+                            <div className="row">
+                              <div className="col-8">
+                                <input name={`n_${k}`} type="number" min={0} className="form-control" disabled={!editable || pending || !v[k]?.w}
+                                  aria-label={`Palettes de la livraison ${i + 1} pour ${s.name}`}
+                                  value={v[k]?.n ?? ""} onChange={(e) => set(k, { n: e.target.value.replace(/\D/g, "") })} />
+                              </div>
+                              <div className="col-4" style={{ marginTop: "1%" }}>palette(s)</div>
+                            </div>
+                          </td>
+                          <td><p>{v[k]?.n ? amount(s, i) : ""}&nbsp;€</p></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="note rouge p-x-md">{total !== s.pallets && total > 0 ? `La quantité de palettes saisie est incorrecte (${total} / ${s.pallets}).` : ""}</div>
+              <div className="p-x-md text-right m-t-md">
+                <div className="p-y-lg budget-global bleu"><b>DEVIS POUR CE POINT DE VENTE : {weeks.reduce((a, _, i) => a + amount(s, i), 0)}&nbsp;€</b></div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
       {editable && (
-        <div className="text-center">
-          <button className="btn-solid px-7 py-3" disabled={pending}
-            onClick={(e) => { if (!confirm("Confirmez-vous ce devis de livraison cadencée ?")) e.preventDefault(); }}>{pending ? "Enregistrement…" : "Valider ce devis"}</button>
+        <div className="col-12 text-center m-t-md actions">
+          <Link className="btn btn-rouge-bordure" href="/espace/campagnes">Annuler</Link>{" "}
+          <a className="btn btn-vert orderPack-step4-validate" role="button" onClick={() => setConfirm(true)}>Valider ce devis</a>
         </div>
       )}
-      <Feedback state={state} />
+      <Modal open={confirm} onClose={() => setConfirm(false)} title="ÉTAPE 4"
+        footer={<button type="submit" className="btn btn-vert" disabled={pending} onClick={() => setTimeout(() => setConfirm(false))}>Je confirme</button>}>
+        <p>Vous venez de valider une demande de <b>devis de transport</b>. Vous allez recevoir sous 24h un bon de commande par mail à retourner avec votre accord pour confirmer définitivement votre choix&nbsp;!</p><br />
+        <p className="note">En cas d&apos;erreur, notre support est joignable par téléphone au <b>06 20 833 833</b> ou par mail (<a href="mailto:support@maxxilog.fr">support@maxxilog.fr</a>) du lundi au vendredi de 9h à 18h.</p>
+      </Modal>
     </form>
   );
 }

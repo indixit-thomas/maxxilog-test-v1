@@ -1,3 +1,4 @@
+import { Flash } from "@/components/orig/Flash";
 import { Suspense } from "react";
 import { PackSteps } from "@/components/orig/PackSteps";
 import { Collapse } from "@/components/orig/Collapse";
@@ -59,6 +60,7 @@ export default function Campagnes() {
   return (
     <div id="page-operations" className="padding">
       <div className="row"><div className="col-12"><h1>Gestion des Campagnes</h1></div></div>
+      <Flash />
       <section id="campagne-cours">
         <div className="row">
           <div className="col-12">
