@@ -12,6 +12,7 @@ const files = [
   "css/lib/bootstrap-additions/dist/bootstrap-additions.min.css",
   "js/lib/jquery/plugins/integration/bootstrap/4/dataTables.bootstrap4.min.css",
   "lib/datatables/responsive.dataTables.min.css",
+  "js/lib/jquery/summernote/dist/summernote-bs4.css",
   "css/theme/app.css",
   "css/custom.css",
   "css/app.css",
@@ -21,7 +22,7 @@ const fa = fs.readFileSync("node_modules/font-awesome/css/font-awesome.css", "ut
   .replace(/@font-face\s*{[^}]*}/, `@font-face { font-family: 'FontAwesome'; font-style: normal; font-weight: normal;
   src: url('/fonts/fontawesome-webfont.woff2?v=4.7.0') format('woff2'), url('/fonts/fontawesome-webfont.woff?v=4.7.0') format('woff'); }`);
 let css = fa + "\n" + files.map((f) => `/* ${path.basename(f)} */\n` + fs.readFileSync(path.join(src, f), "utf8")).join("\n");
-css = css.replace(/^\s*[#*_][a-z-]+\s*:[^;{}]*;/gim, "").replace(/'Montserrat'/g, "var(--font-montserrat)").replace(/url\(\.\.\/images\//g, "url(/img/");
+css = css.replace(/^\s*[#*_][a-z-]+\s*:[^;{}]*;/gim, "").replace(/'Montserrat'/g, "var(--font-montserrat)").replace(/url\(\.\.\/images\//g, "url(/img/").replace(/url\(font\/summernote\./g, "url(/fonts/summernote.");
 // Déclarations invalides de l'original (ex. « #padding », hack de mise en commentaire) : retirées.
 const dropInvalid = { postcssPlugin: "drop-invalid", Declaration(d) { if (!/^(--|-?[a-z])/i.test(d.prop)) d.remove(); } };
 const out = await postcss([
