@@ -1,49 +1,58 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { Card, PageTitle } from "@/components/ui";
+import { PageTitle } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { appUrl, messagingConfig } from "@/lib/messaging";
-import { CommTabs, ModeBanner } from "../parts";
+import { ModeBanner } from "../parts";
 import { TestForm } from "./TestForm";
+
+function Box({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="padding">
+      <div className="box">
+        <div className="box-header row"><div className="col-md-6"><h2>{title}</h2></div><div className="col-md-6 text-right" /></div>
+        <div className="box-divider m-a-0" />
+        <div className="box-body">{children}</div>
+      </div>
+    </div>
+  );
+}
 
 async function Config() {
   await connection();
   await requireAdmin();
   const c = messagingConfig();
-  const yes = (v: unknown, txt?: string) => (v ? <span className="text-green-700">{txt ?? "Oui"}</span> : <span className="text-red">Non configuré</span>);
+  const yes = (v: unknown, txt?: string) => (v ? <span className="text-green">{txt ?? "Oui"}</span> : <span className="text-danger">Non configuré</span>);
   return (
-    <dl className="grid grid-cols-[260px_1fr] gap-y-2 p-5 text-[14px]">
-      <dt className="text-gray-500">Mode (MESSAGES_MODE)</dt><dd><strong>{c.mode}</strong></dd>
-      <dt className="text-gray-500">Brevo (BREVO_API_KEY), e-mails et SMS</dt><dd>{yes(c.brevo, "Configuré")}</dd>
-      <dt className="text-gray-500">Expéditeur e-mail (MAIL_FROM)</dt><dd>{c.from}</dd>
-      <dt className="text-gray-500">Expéditeur SMS (SMS_SENDER)</dt><dd>{c.smsSender}</dd>
-      <dt className="text-gray-500">Adresse de test (MESSAGES_TEST_EMAIL)</dt><dd>{c.testEmail ?? "—"}</dd>
-      <dt className="text-gray-500">Portable de test (MESSAGES_TEST_PHONE)</dt><dd>{c.testPhone ?? "—"}</dd>
-      <dt className="text-gray-500">Adresse du site dans les liens</dt><dd>{appUrl()}</dd>
-    </dl>
+    <table className="table"><tbody>
+      <tr><th>Mode (MESSAGES_MODE)</th><td><strong>{c.mode}</strong></td></tr>
+      <tr><th>Brevo (BREVO_API_KEY), e-mails et SMS</th><td>{yes(c.brevo, "Configuré")}</td></tr>
+      <tr><th>Expéditeur e-mail (MAIL_FROM)</th><td>{c.from}</td></tr>
+      <tr><th>Expéditeur SMS (SMS_SENDER)</th><td>{c.smsSender}</td></tr>
+      <tr><th>Adresse de test (MESSAGES_TEST_EMAIL)</th><td>{c.testEmail ?? "—"}</td></tr>
+      <tr><th>Portable de test (MESSAGES_TEST_PHONE)</th><td>{c.testPhone ?? "—"}</td></tr>
+      <tr><th>Adresse du site dans les liens</th><td>{appUrl()}</td></tr>
+    </tbody></table>
   );
 }
 
 export default function Page() {
   return (
     <>
-      <PageTitle dot={false}>Communication</PageTitle>
-      <CommTabs active="/communication/parametres" />
-      <Suspense fallback={null}><ModeBanner /></Suspense>
-      <div className="space-y-6">
-        <Card title="Configuration actuelle"><Suspense fallback={<p className="p-5">Chargement…</p>}><Config /></Suspense></Card>
-        <Card title="Comment la modifier">
-          <div className="space-y-2 p-5 text-[14px] text-gray-700">
-            <p>Ces réglages sont des variables d&apos;environnement du projet Vercel (Settings → Environment Variables), à appliquer par un redéploiement.</p>
-            <ul className="list-disc pl-6">
-              <li><strong>simulation</strong> (par défaut) : rien ne part ; idéal tant que les adresses de l&apos;historique sont fictives.</li>
-              <li><strong>test</strong> : tout part réellement, mais uniquement vers l&apos;adresse et le portable de test.</li>
-              <li><strong>reel</strong> : envoi aux adhérents. À n&apos;activer qu&apos;avec de vraies adresses.</li>
-            </ul>
-          </div>
-        </Card>
-        <Card title="Envoyer un message de test"><TestForm /></Card>
-      </div>
+      <PageTitle>Paramètres d&apos;envoi</PageTitle>
+      <Box title="Configuration actuelle">
+        <Suspense fallback={null}><ModeBanner /></Suspense>
+        <Suspense fallback={<p>Chargement…</p>}><Config /></Suspense>
+      </Box>
+      <Box title="Comment la modifier">
+        <p>Ces réglages sont des variables d&apos;environnement du projet Vercel (Settings → Environment Variables), à appliquer par un redéploiement.</p>
+        <ul>
+          <li><strong>simulation</strong> (par défaut) : rien ne part ; idéal tant que les adresses de l&apos;historique sont fictives.</li>
+          <li><strong>test</strong> : tout part réellement, mais uniquement vers l&apos;adresse et le portable de test.</li>
+          <li><strong>reel</strong> : envoi aux adhérents. À n&apos;activer qu&apos;avec de vraies adresses.</li>
+        </ul>
+      </Box>
+      <Box title="Envoyer un message de test"><TestForm /></Box>
     </>
   );
 }

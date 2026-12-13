@@ -183,17 +183,6 @@ export async function queueGroups(day = today()) {
       group by 1, 2, 3, 4, 5, 6 order by 5, 2, 3`, [day]);
 }
 
-export type QueueRow = { id: number; user_id: number; adherent: string; stores: string; type_com: number; is_allowed: boolean; is_forced: boolean; text_specific: string | null };
-export async function queueRows(f: { packId: number; type: number; nbDays: number; date: string }) {
-  return q<QueueRow>(
-    `select a.id, a.user_id, concat_ws(' ', c.short_label, u.name, u.surnames) adherent,
-            coalesce((select string_agg(s.name, ', ' order by s.name) from jc.stores s join jc.user_company uc on uc.company_id = s.company_id where uc.user_id = u.id and s.is_active), '') stores,
-            a.type_com, a.is_allowed, a.is_forced, a.text_specific
-       from jc.alert_stack a join jc."user" u on u.id = a.user_id left join jc.civility c on c.id = u.civility_id
-      where a.pack_id = $1 and a.type_alert = $2 and a.nb_days = $3 and a.date = $4::date order by u.name, u.surnames`,
-    [f.packId, f.type, f.nbDays, f.date]);
-}
-
 export type Planned = { pack: PackRow; date: string; type: StepType; daysLeft: number; count: number; enabled: boolean };
 /** Calendrier : relances automatiques des `horizon` prochains jours (nombre d'adhérents en retard aujourd'hui). */
 export async function calendar(horizon = 45, day = today()): Promise<Planned[]> {

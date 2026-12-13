@@ -1,29 +1,40 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { Card, PageTitle } from "@/components/ui";
+import { PageTitle } from "@/components/ui";
+import { Flash } from "@/components/orig/Flash";
 import { requireAdmin } from "@/lib/auth";
-import { today } from "@/lib/jc";
 import { AUDIENCES, audiences, getNews } from "@/lib/news";
+import { DeleteForm } from "../../ClientParts";
+import { FormBox, Show } from "../../Show";
 import { NewsForm } from "../NewsForm";
+import { deleteNews } from "../actions";
 
 async function Content({ params }: { params: Promise<{ id: string }> }) {
   await requireAdmin();
   const { id } = await params;
-  const isNew = id === "nouveau";
-  const n = isNew ? null : await getNews(Number(id));
-  if (!isNew && !n) notFound();
-  const t = today();
-  const init = n
-    ? { title: n.title, content: n.content, start_at: n.start_at, end_at: n.end_at, roles: audiences(n), is_promoted: n.is_promoted, is_urgent: n.is_urgent }
-    : { title: "", content: "", start_at: t, end_at: new Date(Date.parse(t) + 14 * 86400000).toISOString().slice(0, 10), roles: ["ROLE_MEMBER"], is_promoted: false, is_urgent: false };
+  if (id === "nouveau") return (
+    <FormBox title="Ajout d'un message d'accueil">
+      <NewsForm id={null} audiences={AUDIENCES} init={{ title: "", content: "", start_at: "", end_at: "", roles: [], is_promoted: false, is_urgent: false }} />
+    </FormBox>
+  );
+  const n = /^\d+$/.test(id) ? await getNews(Number(id)) : null;
+  if (!n) notFound();
   return (
     <>
-      <PageTitle dot={false}>{n ? "Modifier une actualité" : "Ajouter une actualité"}</PageTitle>
-      <Card className="mt-8" title={n ? n.title : "Nouvelle actualité"}><NewsForm id={n?.id ?? null} init={init} audiences={AUDIENCES} /></Card>
+      <Flash />
+      <Show title="Visualisation d'un message d'accueil" back="/communication/actualites" edit={`/communication/actualites/${n.id}/modifier`}
+        del={<DeleteForm action={deleteNews.bind(null, Number(n.id))} confirmText="Voulez vous supprimer le message d'accueil?" />}
+        rows={[["#", n.id], ["Titre", n.title], ["Contenu", <div key="c" dangerouslySetInnerHTML={{ __html: n.content }} />], ["Début", n.start_dt], ["Fin", n.end_dt],
+          ["Cible", audiences(n).join(", ")], ["Mise en avant", n.is_promoted ? "Oui" : "Non"], ["Urgent", n.is_urgent ? "Oui" : "Non"]]} />
     </>
   );
 }
 
-export default function Page({ params }: PageProps<"/communication/actualites/[id]">) {
-  return <Suspense fallback={<p className="bg-white p-8">Chargement…</p>}><Content params={params} /></Suspense>;
+export default function Page({ params }: { params: Promise<{ id: string }> }) {
+  return (
+    <>
+      <PageTitle>Gestion des messages d&apos;accueil</PageTitle>
+      <Suspense fallback={<p className="p-a">Chargement…</p>}><Content params={params} /></Suspense>
+    </>
+  );
 }

@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import { Card, PageTitle } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { q } from "@/lib/jc";
-import { CommTabs } from "../parts";
 import { LogTable, type LogRow } from "./LogTable";
 
 async function List() {
@@ -20,10 +19,9 @@ async function List() {
 export default function Page() {
   return (
     <>
-      <PageTitle dot={false}>Communication</PageTitle>
-      <CommTabs active="/communication/journal" />
+      <PageTitle>Journal des envois</PageTitle>
       <Card title="Journal des envois (2 000 derniers, historique compris)">
-        <Suspense fallback={<p className="p-5">Chargement…</p>}><List /></Suspense>
+        <Suspense fallback={<p className="p-a">Chargement…</p>}><List /></Suspense>
       </Card>
     </>
   );

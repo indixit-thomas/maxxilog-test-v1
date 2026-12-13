@@ -13,7 +13,7 @@ async function List() {
         sort: [r.adherent_code, r.name, r.surnames, r.companies, r.stores, r.orders, ""],
         cells: [r.adherent_code, r.name, r.surnames, r.companies, r.stores, r.orders,
           <form key="f" action={startActAs}><input type="hidden" name="jc_user_id" value={r.id} />
-            <button className="btn-outline px-3 py-1 text-[13px]">Voir son espace</button></form>],
+            <button type="submit" className="btn btn-link p-a-0" title="Voir son espace"><i className="fa fa-fw fa-eye text-muted text-lg m-l" /></button></form>],
       }))} />
   );
 }
@@ -21,12 +21,13 @@ async function List() {
 export default function Page() {
   return (
     <>
-      <PageTitle dot={false}>Espace adhérent (test)</PageTitle>
+      <PageTitle>Espace adhérent (test)</PageTitle>
       <Card title="Consulter l'espace d'un adhérent de l'historique">
-        <p className="mx-4 mt-4 text-[14px] text-gray-600">
+        <div className="box-divider m-a-0" />
+        <p className="box-body m-b-0 text-muted">
           Les noms, emails et téléphones sont anonymisés. Vous voyez l&apos;espace comme l&apos;adhérent, et vos saisies sont enregistrées sur sa commande.
         </p>
-        <Suspense fallback={<p className="p-5">Chargement…</p>}><List /></Suspense>
+        <div className="table-responsive"><Suspense fallback={<p className="box-body">Chargement…</p>}><List /></Suspense></div>
       </Card>
     </>
   );

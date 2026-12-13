@@ -13,10 +13,10 @@ export function LogTable({ rows }: { rows: LogRow[] }) {
         const status = !r.ok ? "Erreur" : r.mode === "simulation" ? "Simulé" : r.mode === "test" ? "Envoyé (test)" : "Envoyé";
         return {
           key: r.id, search: `${r.subject} ${r.to} ${r.member} ${status}`, sort: [r.at, r.subject, r.member, r.to, "", status, ""],
-          cells: [fr(r.at), r.subject, r.member, <span key="t" className="break-all">{r.to}</span>,
+          cells: [fr(r.at), r.subject, r.member, <span key="t" style={{ wordBreak: "break-all" }}>{r.to}</span>,
             [r.has_email && "E-mail", r.has_sms && "SMS"].filter(Boolean).join(" + "),
-            <span key="s" className={!r.ok ? "text-red" : r.mode === "simulation" ? "text-blue-800" : "text-green-700"}>{status}</span>,
-            <Link key="v" href={`/communication/journal/${r.id}`} className="text-brand underline">Voir</Link>],
+            <span key="s" className={!r.ok ? "text-danger" : r.mode === "simulation" ? "text-info" : "text-green"}>{status}</span>,
+            <Link key="v" href={`/communication/journal/${r.id}`} title="Voir"><i className="fa fa-fw fa-search text-muted text-lg" /></Link>],
         };
       })} />
   );

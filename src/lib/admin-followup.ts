@@ -5,7 +5,7 @@ import { IMAGE_SQL } from "./visuals";
 import { cadencedOp, getOperations, stepStatus, type Billing, type Cadence, type Delivery, type Line, type Order, type Pack, type Steps, type Store } from "./commande";
 
 export type MemberFollowup = {
-  user_id: number; civility: string | null; name: string; surnames: string; code: string; email: string | null; phone: string | null; mobile: string | null; version: string | null;
+  user_id: number; civility: string | null; civility_label: string | null; name: string; surnames: string; code: string; email: string | null; phone: string | null; mobile: string | null; version: string | null;
   /** coordonnées à utiliser pour les messages, selon les préférences de l'adhérent */
   contact: { email: string | null; sms: string | null };
   stores: string; pack_slug: string;
@@ -13,6 +13,8 @@ export type MemberFollowup = {
   cadences: (Cadence & { store: string })[];
   /** quantités et montant de l'opération suivie */
   qs: number; qp: number; qo: number; amount: number; updated_at: string | null;
+  /** lignes de commande (magasin × opération de la campagne), comme le tableau de l'étape 1 d'origine */
+  lines: { store: string; op: string; qs: number; qp: number; qo: number }[];
 };
 
 /** Statut de l'étape 1 (écran « Commandes et relances »). */
@@ -45,11 +47,11 @@ export async function loadFollowup(slug: string, packId?: number) {
             p.delivery_deadline, p.billing_deadline, p.operation_category, p.cadenced_deliveries_deadline
        from jc.pack p join jc.operation_packs op on op.pack_id = p.id where op.operation_id = $1 and ($2::bigint is null or p.id = $2)
       order by p.id desc limit 1`, [op.id, packId ?? null]);
-  if (!pack) return { op, pack: null, members: [] as MemberFollowup[] };
+  if (!pack) return { op, pack: null, members: [] as MemberFollowup[], ops: [] as { id: number; name: string; image: string | null }[], has4: false, has5: false };
 
   const ops = await getOperations(pack.id);
-  const members = await q<{ id: number; civility: string | null; name: string; surnames: string; code: string; email: string | null; phone: string | null; mobile: string | null; version: string | null; c_email: string | null; c_sms: string | null }>(
-    `select u.id, c.short_label civility, u.name, u.surnames, u.adherent_code code, u.email, u.phone_number phone, u.cellphone mobile, cv.name version,
+  const members = await q<{ id: number; civility: string | null; civility_label: string | null; name: string; surnames: string; code: string; email: string | null; phone: string | null; mobile: string | null; version: string | null; c_email: string | null; c_sms: string | null }>(
+    `select u.id, c.short_label civility, c.label civility_label, u.name, u.surnames, u.adherent_code code, u.email, u.phone_number phone, u.cellphone mobile, cv.name version,
             case when u.accept_email then coalesce(nullif(trim(u.preferred_email), ''), nullif(trim(u.email), '')) end c_email,
             case when u.accept_sms then coalesce(nullif(trim(u.preferred_sms), ''), nullif(trim(u.cellphone), '')) end c_sms
        from jc.pack_user pu join jc."user" u on u.id = pu.user_id left join jc.catalog_version cv on cv.id = u.catalog_version_id
@@ -97,15 +99,17 @@ export async function loadFollowup(slug: string, packId?: number) {
     const myDel = deliveries.filter((d) => d.order_id === o?.id), myBill = billings.filter((b) => b.order_id === o?.id);
     const myCad = cadences.filter((c) => c.order_id === o?.id);
     const steps = stepStatus(order, myDel, myBill, has4, myCad, has5);
+    const label = (id: number) => { const s = myStores.find((x) => x.id === id) ?? stores.find((x) => x.id === id); return s ? `${s.name}${s.zip_code ? ` (${s.zip_code.padStart(5, "0").slice(0, 2)})` : ""}` : `Magasin n° ${id}`; };
+    const myLines = (order?.lines ?? []).filter((l) => !l.no_order).map((l) => ({ store: label(l.store_id), op: ops.find((x) => x.id === l.operation_id)?.name ?? "", qs: l.qs, qp: l.qp, qo: l.qo }));
     const mine = order?.lines.filter((l) => l.operation_id === op.id && !l.no_order) ?? [];
     return {
-      user_id: m.id, civility: m.civility, name: m.name, surnames: m.surnames, code: m.code, email: m.email, phone: m.phone, mobile: m.mobile, version: m.version,
+      user_id: m.id, civility: m.civility, civility_label: m.civility_label, name: m.name, surnames: m.surnames, code: m.code, email: m.email, phone: m.phone, mobile: m.mobile, version: m.version,
       contact: { email: m.c_email, sms: m.c_sms }, pack_slug: pack.slug, deliveries: myDel, billings: myBill, cadences: myCad,
       stores: myStores.map((s) => `${s.name}${s.zip_code ? ` (${s.zip_code.slice(0, 2)})` : ""}`).join(", "),
-      order, steps, updated_at: o?.updated_at ?? null,
+      order, steps, updated_at: o?.updated_at ?? null, lines: myLines,
       qs: mine.reduce((a, l) => a + l.qs, 0), qp: mine.reduce((a, l) => a + l.qp, 0), qo: mine.reduce((a, l) => a + l.qo, 0),
       amount: Math.round(mine.reduce((a, l) => a + l.price, 0) * 100) / 100,
     };
   });
-  return { op, pack, members: rows };
+  return { op, pack, members: rows, ops: ops.map((o) => ({ id: o.id, name: o.name, image: o.image })), has4, has5 };
 }

@@ -1,162 +1,172 @@
 "use client";
 import { useMemo, useState, useTransition } from "react";
-import { FaEnvelope, FaMobileAlt, FaPhoneAlt, FaPencilAlt, FaChartBar, FaFilePdf, FaPaperPlane } from "react-icons/fa";
 import { DataTable } from "@/components/DataTable";
+import { Modal } from "@/components/orig/Modal";
 import { startActAs } from "@/app/espace/actions";
 import { applyGroupAction, sendRecapMail } from "./actions";
 
 export type Row = {
-  user_id: number; adherent: string; stores: string; email: string | null; phone: string | null; mobile: string | null; pack_slug: string;
-  qs: number; qp: number; qo: number; amount: number; status: string; s1: string; s2: string; s3: string; s4: string; s5: string; contact: boolean | null; contact_at: string | null; done: boolean;
-  deliveries: string[]; billings: string[]; cadences: string[]; cad_total: number; updated_at: string | null;
+  user_id: number; adherent: string; stores: string; email: string | null; sms: boolean; phone: string | null; mobile: string | null; pack_slug: string;
+  has_order: boolean; lines: { store: string; op: string; qs: number; qp: number; qo: number }[]; updated_ts: string | null;
+  status: string; s1: string; s2: string; s3: string; s4: string; s5: string; done: boolean;
 };
 
 const n = (v: number) => v.toLocaleString("fr-FR");
-const eur = (v: number) => v.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+/** Libellés de statut de l'original (étape 1). */
+const STATUT1: Record<string, string> = { "Non commencé": "En attente", "En cours": "Brouillon", "Ordres passés": "Ordres passés", Refus: "Refus" };
 
-/** Bouton qui ouvre l'espace de l'adhérent (vue admin) sur une page donnée. */
-function ActAs({ uid, next, title, children }: { uid: number; next: string; title: string; children: React.ReactNode }) {
+/** Lien qui ouvre l'espace de l'adhérent (vue admin) sur une page donnée. */
+function ActAs({ uid, next, title, icon }: { uid: number; next: string; title: string; icon: string }) {
   return (
-    <form action={startActAs} className="inline">
+    <form action={startActAs} className="d-inline">
       <input type="hidden" name="jc_user_id" value={uid} /><input type="hidden" name="next" value={next} />
-      <button title={title} className="text-brand hover:opacity-70">{children}</button>
+      <button type="submit" title={title} style={{ background: "none", border: 0, padding: 0, color: "inherit", cursor: "pointer" }}><i className={`fa ${icon} text-lg m-l`} /></button>
     </form>
   );
 }
 
-const STATUTS = ["Non commencé", "En cours", "Ordres passés", "Refus"];
-
-export function Step1({ rows, packId }: { rows: Row[]; packId: number }) {
-  const [filtre, setFiltre] = useState("");
-  const [action, setAction] = useState("");
-  const [sel, setSel] = useState<(string | number)[]>([]);
-  const [msg, setMsg] = useState<string>();
-  const [texte, setTexte] = useState("");
-  const [pending, start] = useTransition();
-  const data = useMemo(() => (filtre ? rows.filter((r) => r.status === filtre) : rows), [rows, filtre]);
+/** Icônes de la colonne « Relance » (e-mail, SMS, téléphone). */
+function Relance({ r }: { r: Row }) {
+  const tel = [r.phone && `Téléphone : ${r.phone}`, r.mobile && `Portable : ${r.mobile}`].filter(Boolean).join("\n");
   return (
     <>
-      <div className="flex flex-wrap gap-5 px-4 pt-2">
-        <select className="input w-[420px] py-2 text-[15px]" value={filtre} onChange={(e) => setFiltre(e.target.value)} aria-label="Filtrer par statut">
-          <option value="">Choisir un statut</option>{STATUTS.map((s) => <option key={s}>{s}</option>)}
-        </select>
-        <select className="input w-[420px] py-2 text-[15px]" value={action} onChange={(e) => setAction(e.target.value)} aria-label="Action groupée">
-          <option value="">Choisir une action</option>
-          <option value="refus">Passer en « Refus » (pas de commande)</option>
-          <option value="rouvrir">Rouvrir la commande (brouillon)</option>
-          <optgroup label="Relances (à autoriser ensuite)">
-            <option value="relance-2">Relance SMS</option>
-            <option value="relance-1">Relance mail</option>
-            <option value="relance-3">Relance SMS + mail</option>
-          </optgroup>
-          <optgroup label="Message immédiat">
-            <option value="annonce">Renvoyer l&apos;annonce de la campagne</option>
-          </optgroup>
-        </select>
-        <button disabled={!action || !sel.length || pending} className="rounded border border-brand px-4 text-[15px] text-brand disabled:opacity-50"
-          onClick={() => {
-            if (action === "annonce" && !confirm(`Envoyer l'annonce à ${sel.length} adhérent(s) ?`)) return;
-            start(async () => { setMsg(await applyGroupAction(packId, sel.map(Number), action, texte.trim())); setSel([]); setTexte(""); });
-          }}>
-          {pending ? "Application…" : "Appliquer les actions groupées"}
-        </button>
-      </div>
-      {action.startsWith("relance") && (
-        <label className="mx-4 mt-3 block text-[14px]">Texte complémentaire (facultatif)
-          <textarea className="input mt-1 w-full" rows={2} maxLength={500} value={texte} onChange={(e) => setTexte(e.target.value)} />
-          <span className="text-[12px] text-gray-500">Chaque adhérent est relancé sur sa première étape non terminée (commande, livraison, facturation ou devis transport).</span>
-        </label>
-      )}
-      {msg && <p role="status" className="mx-4 mt-3 whitespace-pre-line bg-green-50 p-3 text-[14px] text-green-800">{msg}</p>}
-      <DataTable key={filtre} selectable onSelect={setSel} activeColor="brand" defaultSort={null}
-        cols={[{ label: "Adhérent" }, { label: "Magasins" }, { label: "Quantités Magasin" }, { label: "Quantités Zone primaire" }, { label: "Quantités Zone complémentaire" },
-          { label: "Montant" }, { label: "Statut" }, { label: "Relance", sortable: false }, { label: "Actions", sortable: false }]}
-        rows={data.map((r) => ({
-          key: r.user_id, search: `${r.adherent} ${r.stores} ${r.status}`,
-          sort: [r.adherent, r.stores, r.qs, r.qp, r.qo, r.amount, r.status, "", ""],
-          cells: [r.adherent, r.stores, `${n(r.qs)} ex`, `${n(r.qp)} ex`, `${n(r.qo)} ex`, eur(r.amount), r.status,
-            <span key="r" className="flex flex-col items-center gap-2 text-[20px] text-[#222]">
-              {r.email && <a href={`mailto:${r.email}`} title={r.email}><FaEnvelope /></a>}
-              {r.mobile && <a href={`sms:${r.mobile}`} title={r.mobile}><FaMobileAlt className="text-[16px]" /></a>}
-              {r.phone && <a href={`tel:${r.phone}`} title={r.phone}><FaPhoneAlt className="text-[17px]" /></a>}
-            </span>,
-            <span key="e" className="flex justify-center text-[20px]">
-              <ActAs uid={r.user_id} next={`/espace/campagnes/${r.pack_slug}/etape-1`} title="Modifier la commande dans l'espace de l'adhérent"><FaPencilAlt /></ActAs>
-            </span>],
-        }))} />
+      {r.email && <a href={`mailto:${r.email}`} title={r.email}><i className="fa fa-envelope text-lg m-l" /></a>}
+      {r.sms && <i className="fa fa-mobile text-lg m-l" title={r.mobile ?? "SMS"} />}
+      {tel && <i className="fa fa-phone text-lg m-l" title={tel} />}
     </>
   );
 }
 
-export function Step2({ rows }: { rows: Row[] }) {
+/** Ligne « actions groupées » de l'original : filtre de statut, action, bouton, et fenêtre « Texte complémentaire ». */
+function GroupActions({ packId, sel, statuts, filtre, setFiltre, extra, onDone }: {
+  packId: number; sel: number[]; statuts: string[]; filtre: string; setFiltre: (v: string) => void; extra?: boolean; onDone: () => void;
+}) {
+  const [action, setAction] = useState("");
+  const [open, setOpen] = useState(false);
+  const [texte, setTexte] = useState("");
+  const [msg, setMsg] = useState<string>();
+  const [pending, start] = useTransition();
+  const run = () => start(async () => { setMsg(await applyGroupAction(packId, sel, action, texte.trim())); setOpen(false); setTexte(""); onDone(); });
   return (
-    <DataTable defaultSort={null}
-      cols={[{ label: "Adhérent" }, { label: "Magasins" }, { label: "Lieux de livraison" }, { label: "Statut" }, { label: "Actions", sortable: false }]}
-      rows={rows.map((r) => ({
-        key: r.user_id, search: `${r.adherent} ${r.stores} ${r.deliveries.join(" ")} ${r.s2}`, sort: [r.adherent, r.stores, "", r.s2, ""],
-        cells: [r.adherent, r.stores,
-          <ul key="d" className="space-y-1">{r.deliveries.map((d, i) => <li key={i}>{d}</li>)}</ul>, r.s2,
-          <span key="e" className="flex justify-center text-[20px]"><ActAs uid={r.user_id} next={`/espace/campagnes/${r.pack_slug}/etape-2`} title="Modifier les livraisons"><FaPencilAlt /></ActAs></span>],
-      }))} />
+    <>
+      <div className="row relance-actions">
+        <div className="m-b-sm col-12 col-md-4">
+          <select className="form-control" value={filtre} onChange={(e) => setFiltre(e.target.value)} aria-label="Filtrer par statut">
+            <option value="">Choisir un statut</option>{statuts.map((s) => <option key={s}>{s}</option>)}
+          </select>
+        </div>
+        <div className="m-b-sm col-12 col-md-4">
+          <select className="form-control" value={action} onChange={(e) => setAction(e.target.value)} aria-label="Action groupée">
+            <option value="">Choisir une action</option>
+            <option value="relance-2">Relance SMS</option>
+            <option value="relance-1">Relance mail</option>
+            <option value="relance-3">Relance SMS + mail</option>
+            {extra && <>
+              <option value="refus">Passer en « Refus » (pas de commande)</option>
+              <option value="rouvrir">Rouvrir la commande (brouillon)</option>
+              <option value="annonce">Renvoyer l&apos;annonce de la campagne</option>
+            </>}
+          </select>
+        </div>
+        <div className="m-b-sm col-12 col-md-4">
+          <button type="button" className="btn btn-bleu-bordure" disabled={!action || !sel.length || pending}
+            onClick={() => {
+              if (action.startsWith("relance")) return setOpen(true);
+              if (action === "annonce" && !confirm(`Envoyer l'annonce à ${sel.length} adhérent(s) ?`)) return;
+              run();
+            }}>{pending ? "Application…" : "Appliquer les actions groupées"}</button>
+        </div>
+      </div>
+      {msg && <div className="alert alert-success" role="status" style={{ whiteSpace: "pre-line" }}>{msg}</div>}
+      <Modal open={open} onClose={() => setOpen(false)} title="Texte complémentaire"
+        footer={<button type="button" className="btn btn-bleu" disabled={pending} onClick={run}>{pending ? "Envoi…" : "Envoyer la relance"}</button>}>
+        <textarea className="form-control" rows={10} maxLength={500} value={texte} onChange={(e) => setTexte(e.target.value)} aria-label="Texte complémentaire" />
+        <small className="text-muted">Facultatif. Chaque adhérent est relancé sur sa première étape non terminée ; les relances sont à autoriser dans « Gestion des relances ».</small>
+      </Modal>
+    </>
   );
 }
 
-export function Step3({ rows }: { rows: Row[] }) {
+/** Tableau d'une étape : actions groupées + DataTable à cases à cocher, lignes filtrables par statut. */
+function StepTable({ packId, rows, statusOf, statuts, extra, cols, line }: {
+  packId?: number; rows: { r: Row; key: string; sub?: Row["lines"][number] }[]; statusOf: (r: Row) => string; statuts: string[]; extra?: boolean;
+  cols: string[]; line: (x: { r: Row; sub?: Row["lines"][number] }) => { cells: React.ReactNode[]; sort: (string | number)[] };
+}) {
+  const [filtre, setFiltre] = useState("");
+  const [sel, setSel] = useState<(string | number)[]>([]);
+  const [gen, setGen] = useState(0);
+  const data = useMemo(() => (filtre ? rows.filter((x) => statusOf(x.r) === filtre) : rows), [rows, filtre, statusOf]);
+  const users = [...new Set(sel.map((k) => Number(String(k).split("-")[0])))];
   return (
-    <DataTable defaultSort={null}
-      cols={[{ label: "Adhérent" }, { label: "Magasins" }, { label: "Montant" }, { label: "Répartition de la facturation" }, { label: "Statut" }, { label: "Actions", sortable: false }]}
-      rows={rows.map((r) => ({
-        key: r.user_id, search: `${r.adherent} ${r.stores} ${r.billings.join(" ")} ${r.s3}`, sort: [r.adherent, r.stores, r.amount, "", r.s3, ""],
-        cells: [r.adherent, r.stores, eur(r.amount),
-          <ul key="b" className="space-y-1">{r.billings.map((d, i) => <li key={i}>{d}</li>)}</ul>, r.s3,
-          <span key="e" className="flex justify-center text-[20px]"><ActAs uid={r.user_id} next={`/espace/campagnes/${r.pack_slug}/etape-3`} title="Modifier la facturation"><FaPencilAlt /></ActAs></span>],
-      }))} />
+    <div>
+      {packId !== undefined && <GroupActions packId={packId} sel={users} statuts={statuts} filtre={filtre} setFiltre={setFiltre} extra={extra}
+        onDone={() => { setSel([]); setGen((g) => g + 1); }} />}
+      <DataTable key={`${filtre}-${gen}`} selectable={packId !== undefined} onSelect={setSel} defaultSort={null}
+        cols={cols.map((label, i) => ({ label, sortable: i < cols.length - (cols[cols.length - 2] === "Relance" ? 2 : 1) }))}
+        rows={data.map((x) => {
+          const { cells, sort } = line(x);
+          return { key: x.key, cells, sort, search: `${x.r.adherent} ${x.r.stores} ${x.sub?.op ?? ""} ${statusOf(x.r)}` };
+        })} />
+    </div>
   );
 }
 
-export function Step4({ rows }: { rows: Row[] }) {
+const byMember = (rows: Row[]) => recent(rows).map((r) => ({ r, key: `${r.user_id}` }));
+const edit = (r: Row, step: string) => <ActAs uid={r.user_id} next={`/espace/campagnes/${r.pack_slug}/${step}`}
+  title="Modifier dans l'espace de l'adhérent" icon={r.has_order ? "fa-pencil" : "fa-plus"} />;
+
+/** Tri de l'original : dernière modification en premier. */
+const recent = (rows: Row[]) => [...rows].sort((a, b) => (b.updated_ts ?? "").localeCompare(a.updated_ts ?? ""));
+
+export function Step1({ rows, packId }: { rows: Row[]; packId: number }) {
+  const lines = useMemo(() => recent(rows).flatMap((r) => r.lines.length
+    ? r.lines.map((sub, i) => ({ r, sub, key: `${r.user_id}-${i}` }))
+    : [{ r, key: `${r.user_id}-0` }]), [rows]);
+  const st = (r: Row) => STATUT1[r.status];
   return (
-    <DataTable defaultSort={null}
-      cols={[{ label: "Adhérent" }, { label: "Magasins" }, { label: "Livraisons cadencées" }, { label: "Devis transport" }, { label: "Statut" }, { label: "Actions", sortable: false }]}
-      rows={rows.map((r) => ({
-        key: r.user_id, search: `${r.adherent} ${r.stores} ${r.cadences.join(" ")} ${r.s4}`, sort: [r.adherent, r.stores, "", r.cad_total, r.s4, ""],
-        cells: [r.adherent, r.stores, <ul key="c" className="space-y-1">{r.cadences.map((d, i) => <li key={i}>{d}</li>)}</ul>,
-          r.cad_total ? eur(r.cad_total) : "–", r.s4,
-          <span key="e" className="flex justify-center text-[20px]"><ActAs uid={r.user_id} next={`/espace/campagnes/${r.pack_slug}/etape-4`} title="Modifier la livraison cadencée"><FaPencilAlt /></ActAs></span>],
-      }))} />
+    <StepTable packId={packId} rows={lines} statusOf={st} statuts={Object.values(STATUT1)} extra
+      cols={["Adhérent", "Magasins", "Opération", "Quantités Magasin", "Quantités Zone primaire", "Quantités Zone totale", "Statut", "Relance", "Actions"]}
+      line={({ r, sub }) => ({
+        sort: [r.adherent, sub?.store ?? r.stores, sub?.op ?? "", sub?.qs ?? -1, sub?.qp ?? -1, sub?.qo ?? -1, st(r)],
+        cells: [r.adherent, sub?.store ?? r.stores, sub?.op ?? "-", `${sub ? n(sub.qs) : "-"} ex`, `${sub ? n(sub.qp) : "-"} ex`, `${sub ? n(sub.qo) : "-"} ex`,
+          st(r), <Relance key="r" r={r} />, edit(r, "etape-1")],
+      })} />
   );
 }
 
-export function Step5({ rows }: { rows: Row[] }) {
-  const answer = (r: Row) => (r.contact === null ? "–" : r.contact ? "Oui" : "Non");
+/** Étapes 2 à 5 : même tableau, statut de l'étape. */
+function Simple({ rows, packId, step, field }: { rows: Row[]; packId: number; step: string; field: "s2" | "s3" | "s4" | "s5" }) {
+  const st = (r: Row) => r[field];
+  const withOp = field === "s2";
   return (
-    <DataTable defaultSort={null}
-      cols={[{ label: "Adhérent" }, { label: "Magasins" }, { label: "Contact souhaité" }, { label: "Réponse le" }, { label: "Statut" }, { label: "Actions", sortable: false }]}
-      rows={rows.map((r) => ({
-        key: r.user_id, search: `${r.adherent} ${r.stores} ${answer(r)} ${r.s5}`, sort: [r.adherent, r.stores, answer(r), r.contact_at ?? "", r.s5, ""],
-        cells: [r.adherent, r.stores, <strong key="c" className={r.contact ? "text-teal" : ""}>{answer(r)}</strong>, r.contact_at ?? "–", r.s5,
-          <span key="e" className="flex justify-center text-[20px]"><ActAs uid={r.user_id} next={`/espace/campagnes/${r.pack_slug}/etape-5`} title="Modifier le choix des options"><FaPencilAlt /></ActAs></span>],
-      }))} />
+    <StepTable packId={packId} rows={byMember(rows)} statusOf={st} statuts={["En attente", "Brouillon", "Ordres passés", ...(field === "s4" ? ["Refusé"] : []), "Pas de commande"]}
+      cols={["Adhérent", "Magasins", ...(withOp ? ["Opération"] : []), "Statut", "Relance", "Actions"]}
+      line={({ r }) => ({
+        sort: [r.adherent, r.stores, ...(withOp ? [[...new Set(r.lines.map((l) => l.op))].join(", ")] : []), st(r)],
+        cells: [r.adherent, r.stores, ...(withOp ? [[...new Set(r.lines.map((l) => l.op))].join(", ") || "-"] : []), st(r), <Relance key="r" r={r} />, edit(r, step)],
+      })} />
   );
 }
+export const Step2 = (p: { rows: Row[]; packId: number }) => <Simple {...p} step="etape-2" field="s2" />;
+export const Step3 = (p: { rows: Row[]; packId: number }) => <Simple {...p} step="etape-3" field="s3" />;
+export const Step4 = (p: { rows: Row[]; packId: number }) => <Simple {...p} step="etape-4" field="s4" />;
+export const Step5 = (p: { rows: Row[]; packId: number }) => <Simple {...p} step="etape-5" field="s5" />;
 
-export function Step6({ rows }: { rows: Row[] }) {
-  const badge = (s: string) => {
-    const c = s === "Ordres passés" ? "bg-[#1cbb8c]" : s === "Brouillon" ? "bg-[#f5b800]" : s === "Pas de commande" ? "bg-gray-400" : "bg-[#e03a3a]";
-    return <span className={`inline-block rounded px-2 py-1 text-[12px] font-semibold text-white ${c}`}>{s}</span>;
-  };
+export function Step6({ rows, has4, has5 }: { rows: Row[]; has4: boolean; has5: boolean }) {
+  const st = (r: Row) => r.s1;
+  const opt = (r: Row) => [...(has4 ? [r.s4] : []), ...(has5 ? [r.s5] : [])];
   return (
-    <DataTable defaultSort={null}
-      cols={[{ label: "Adhérent" }, { label: "Magasins" }, { label: "Étape 1" }, { label: "Étape 2" }, { label: "Étape 3" }, { label: "Actions", sortable: false }]}
-      rows={rows.map((r) => ({
-        key: r.user_id, search: `${r.adherent} ${r.stores} ${r.s1} ${r.s2} ${r.s3}`, sort: [r.adherent, r.stores, r.s1, r.s2, r.s3, ""],
-        cells: [r.adherent, r.stores, badge(r.s1), badge(r.s2), badge(r.s3),
-          r.done ? <span key="a" className="flex justify-center gap-4 text-[20px]">
-            <ActAs uid={r.user_id} next={`/espace/campagnes/${r.pack_slug}/recapitulatif`} title="Voir le récapitulatif"><FaChartBar /></ActAs>
-            <a href={`/api/recapitulatif/${r.pack_slug}/${r.user_id}`} target="_blank" title="Récapitulatif PDF" className="text-brand hover:opacity-70"><FaFilePdf /></a>
+    <StepTable rows={rows.map((r) => ({ r, key: `${r.user_id}` }))} statusOf={st} statuts={[]}
+      cols={["Adhérent", "Magasins", "Étape 1", "Étape 2", "Étape 3", ...(has4 ? ["Étape 4"] : []), ...(has5 ? ["Étape 5"] : []), "Actions"]}
+      line={({ r }) => ({
+        sort: [r.adherent.replace(/^\S+(, \S+)? /, ""), r.stores, r.s1, r.s2, r.s3, ...opt(r)],
+        cells: [r.adherent, r.stores, r.s1, r.s2, r.s3, ...opt(r),
+          r.done ? <span key="a" className="text-nowrap">
+            <ActAs uid={r.user_id} next={`/espace/campagnes/${r.pack_slug}/recapitulatif`} title="Voir le récapitulatif" icon="fa-fw fa-line-chart" />
+            <a href={`/api/recapitulatif/${r.pack_slug}/${r.user_id}`} target="_blank" title="Récapitulatif PDF"><i className="fa fa-fw fa-file-pdf-o text-lg m-l" /></a>
             <SendRecap slug={r.pack_slug} uid={r.user_id} />
           </span> : ""],
-      }))} />
+      })} />
   );
 }
 
@@ -164,9 +174,9 @@ export function Step6({ rows }: { rows: Row[] }) {
 function SendRecap({ slug, uid }: { slug: string; uid: number }) {
   const [pending, start] = useTransition();
   return (
-    <button type="button" title="Envoyer le récapitulatif PDF par e-mail" className="text-brand hover:opacity-70 disabled:opacity-40" disabled={pending}
+    <button type="button" title="Envoyer le récapitulatif PDF par e-mail" disabled={pending} style={{ background: "none", border: 0, padding: 0, color: "inherit", cursor: "pointer" }}
       onClick={() => { if (confirm("Envoyer le récapitulatif (PDF joint) à cet adhérent ?")) start(async () => alert(await sendRecapMail(slug, uid))); }}>
-      <FaPaperPlane />
+      <i className="fa fa-fw fa-envelope-o text-lg m-l" />
     </button>
   );
 }

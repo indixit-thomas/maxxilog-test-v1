@@ -1,13 +1,12 @@
 import { Suspense } from "react";
-import { FaDownload } from "react-icons/fa";
+import Link from "next/link";
 import { Card, PageTitle } from "@/components/ui";
 import { DataTable } from "@/components/DataTable";
 import { listDevis } from "@/lib/devis";
-import { ImportForm } from "./ImportForm";
 
 async function List() {
   const rows = await listDevis();
-  const v = (n: number | null) => (n == null ? "" : n.toLocaleString("fr-FR"));
+  const v = (n: number | null) => (n == null ? "" : String(n));
   return (
     <DataTable cols={["Code Mag", "Nom Mag", "Tarif 1 palette", "Tarif 2 palettes", "Tarif 3 palettes", "Tarif 4 palettes et plus"].map((label) => ({ label }))}
       rows={rows.map((r) => ({
@@ -20,13 +19,14 @@ async function List() {
 export default function Page() {
   return (
     <>
-      <PageTitle dot={false}>Gestion des devis transport</PageTitle>
+      <PageTitle>Gestion des devis transport</PageTitle>
       <Card title="Gestion des devis transport" actions={<>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- téléchargement de fichier, pas une page */}
-        <a href="/api/export/devis-transport" className="flex items-center gap-2 hover:underline"><FaDownload /> Export des devis transport</a>
-        <ImportForm />
+        <a href="/api/export/devis-transport"><i className="fa fa-fw fa-download text-muted" /> <span>Export des devis transport</span></a>{" "}
+        <Link href="/devis-transport/import"><i className="fa fa-fw fa-upload text-muted text-md m-l" /> <span>Import - Mise à jour des devis transport</span></Link>
       </>}>
-        <Suspense fallback={<p className="p-5">Chargement…</p>}><List /></Suspense>
+        <div className="box-divider m-a-0" />
+        <div className="table-responsive"><Suspense fallback={<p className="box-body">Chargement…</p>}><List /></Suspense></div>
       </Card>
     </>
   );

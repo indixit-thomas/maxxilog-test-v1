@@ -16,17 +16,18 @@ async function List() {
       rows={rows.map((u) => ({
         key: u.id, search: `${u.nom} ${u.prenom} ${u.email}`, sort: [u.nom, u.email, u.role, +u.actif, u.lastLoginAt?.toISOString() ?? "", ""],
         cells: [`${u.nom} ${u.prenom ?? ""}`, u.email, u.role === "admin" ? "Administrateur" : "Adhérent", u.actif ? "Oui" : "Non", fmt(u.lastLoginAt),
-          u.id === me.id ? <span key="a" className="text-gray-400">(vous)</span> : (
-            <span key="a" className="flex gap-3">
+          u.id === me.id ? <span key="a" className="text-muted">(vous)</span> : (
+            <span key="a" className="text-nowrap">
               <ResetButton id={u.id} />
-              <form action={toggleAccount}><input type="hidden" name="id" value={u.id} /><button className="text-brand underline">{u.actif ? "Désactiver" : "Réactiver"}</button></form>
+              <form action={toggleAccount} className="d-inline-block"><input type="hidden" name="id" value={u.id} />
+                <button type="submit" className="btn btn-link p-a-0" title={u.actif ? "Désactiver" : "Réactiver"}><i className={`fa fa-fw ${u.actif ? "fa-ban" : "fa-check"} text-muted text-lg m-l`} /></button></form>
             </span>)],
       }))} />
   );
 }
 
 export default function Page() {
-  return (<><PageTitle dot={false}>Comptes d&apos;accès</PageTitle>
-    <Card className="mt-8" title="Créer un compte"><CreateForm /></Card>
-    <Card className="mt-8" title="Liste des comptes"><Suspense fallback={<p className="p-6">Chargement…</p>}><List /></Suspense></Card></>);
+  return (<><PageTitle>Comptes d&apos;accès</PageTitle>
+    <Card title="Liste des comptes"><div className="box-divider m-a-0" /><div className="table-responsive"><Suspense fallback={<p className="box-body">Chargement…</p>}><List /></Suspense></div></Card>
+    <Card title="Créer un compte administrateur"><div className="box-divider m-a-0" /><div className="box-body"><CreateForm /></div></Card></>);
 }

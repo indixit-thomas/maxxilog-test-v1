@@ -1,118 +1,138 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { Card, PageTitle } from "@/components/ui";
+import { PageTitle } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
-import { ALERT_LABEL, frDate } from "@/lib/mail-templates";
-import { activePacks, calendar, getSettings, queueGroups, queueRows } from "@/lib/relances";
-import { CommTabs, ModeBanner } from "../parts";
-import { QueueTable, RunNow, SettingForm } from "./Forms";
+import { frDate } from "@/lib/mail-templates";
+import { activePacks, calendar, getSettings, queueGroups } from "@/lib/relances";
+import { OPERATION_TYPES, PACK_TYPES, filterChoices, filteredAlerts, parseType, scopeName, typeText } from "@/lib/alert-management";
+import { ModeBanner } from "../parts";
+import { AlertList, FilterForm, RunNow, SettingForm } from "./Forms";
 
-type Search = Promise<{ campagne?: string; type?: string; j?: string; date?: string }>;
-const groupHref = (g: { pack_id: number; type_alert: number; nb_days: number; date: string }) =>
-  `/communication/relances?campagne=${g.pack_id}&type=${g.type_alert}&j=${g.nb_days}&date=${g.date}#detail`;
+type Search = Promise<{ operation?: string; typeOperation?: string; campagne?: string; type?: string }>;
 
-async function Groups({ searchParams }: { searchParams: Search }) {
-  await requireAdmin();
-  const sp = await searchParams;
-  const groups = await queueGroups();
-  const current = groups.find((g) => String(g.pack_id) === sp.campagne && String(g.type_alert) === sp.type && String(g.nb_days) === sp.j && g.date === sp.date);
+/** Encadré d'origine : en-tête (titre), séparateur, contenu. */
+function Box({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <>
-      <Card title="Filtrage des Relances">
-        {!groups.length ? <p className="p-5 text-gray-600">Aucune relance en file d&apos;attente. Les relances automatiques sont préparées deux jours avant leur date d&apos;envoi.</p> : (
-          <table className="w-full text-[14px]">
-            <thead><tr className="bg-[#eef2f9] text-left"><th className="p-3">Date d&apos;envoi</th><th className="p-3">Campagne</th><th className="p-3">Type d&apos;alerte</th>
-              <th className="p-3 text-right">À autoriser</th><th className="p-3 text-right">Autorisées</th><th className="p-3"></th></tr></thead>
-            <tbody>
-              {groups.map((g, i) => (
-                <tr key={i} className={`border-t ${g === current ? "bg-[#fff7e0]" : ""}`}>
-                  <td className="p-3">{frDate(g.date)}</td><td className="p-3">{g.pack}</td>
-                  <td className="p-3">{ALERT_LABEL[g.type_alert]}{g.type_alert !== 16 && !g.manual ? ` J-${g.nb_days}` : ""}{g.manual ? " (manuelle)" : ""}</td>
-                  <td className="p-3 text-right">{g.pending}</td>
-                  <td className="p-3 text-right">{g.allowed}{g.forced ? <span className="text-red"> · {g.forced} en échec</span> : null}</td>
-                  <td className="p-3"><Link href={groupHref(g)} className="text-brand underline">Valider</Link></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
-      {current && <Detail g={current} />}
-    </>
-  );
-}
-
-async function Detail({ g }: { g: Awaited<ReturnType<typeof queueGroups>>[number] }) {
-  const rows = await queueRows({ packId: g.pack_id, type: g.type_alert, nbDays: g.nb_days, date: g.date });
-  const title = `${g.pack} | ${ALERT_LABEL[g.type_alert]}${g.type_alert !== 16 && !g.manual ? ` J-${g.nb_days}` : ""} | envoi le ${frDate(g.date)}`;
-  return (
-    <div id="detail"><Card title={title}><QueueTable rows={rows} /></Card></div>
-  );
-}
-
-async function Settings() {
-  await requireAdmin();
-  const packs = await activePacks();
-  if (!packs.length) return <p className="p-5 text-gray-600">Aucune campagne en cours ou à venir.</p>;
-  const settings = await getSettings(packs.map((p) => p.id));
-  return (
-    <div className="divide-y">
-      {packs.map((p) => {
-        const s = settings.find((x) => x.pack_id === p.id)!;
-        return (
-          <div key={p.id} className="p-5">
-            <p className="font-semibold">{p.name}</p>
-            <p className="mb-3 text-[13px] text-gray-600">
-              Fin des commandes : {frDate(p.order_deadline) || "—"} · Fin des livraisons : {frDate(p.delivery_deadline) || "—"} · Fin de la facturation : {frDate(p.billing_deadline) || "—"}
-              {p.cadenced_deliveries_deadline ? ` · Fin du devis transport : ${frDate(p.cadenced_deliveries_deadline)}` : ""}
-            </p>
-            <SettingForm packId={p.id} enabled={s.enabled} days={s.days.join(", ")} />
-          </div>
-        );
-      })}
+    <div className="padding">
+      <div className="box">
+        <div className="box-header row"><div className="col-md-6"><h2>{title}</h2></div><div className="col-md-6 text-right" /></div>
+        <div className="padding"><div className="box-body">{children}</div></div>
+      </div>
     </div>
   );
 }
 
-async function Calendar() {
+async function Filtered({ scope, id, type, days }: { scope: "op" | "pack"; id: number; type: number; days: number }) {
+  const name = await scopeName(scope, id);
+  if (!name) return <Box title="Filtrage des Relances"><p>Opération ou campagne introuvable.</p></Box>;
+  const rows = await filteredAlerts(scope, id, type, days);
+  return <AlertList title={`${name} | ${typeText(scope, type, days)}`} rows={rows} />;
+}
+
+async function Content({ searchParams }: { searchParams: Search }) {
   await requireAdmin();
-  const rows = await calendar(45);
-  if (!rows.length) return <p className="p-5 text-gray-600">Aucune relance automatique dans les 45 prochains jours.</p>;
+  const sp = await searchParams;
+  const opType = parseType(sp.typeOperation), packType = parseType(sp.type);
+  if (/^\d+$/.test(sp.operation ?? "") && opType) return <Filtered scope="op" id={Number(sp.operation)} {...opType} />;
+  if (/^\d+$/.test(sp.campagne ?? "") && packType) return <Filtered scope="pack" id={Number(sp.campagne)} {...packType} />;
+  const { ops, packs } = await filterChoices();
+  const missing = (sp.operation || sp.campagne) !== undefined && (sp.operation || sp.campagne || sp.type || sp.typeOperation);
   return (
-    <table className="w-full text-[14px]">
-      <thead><tr className="bg-[#eef2f9] text-left"><th className="p-3">Date d&apos;envoi</th><th className="p-3">Campagne</th><th className="p-3">Type</th><th className="p-3 text-right">Adhérents en retard aujourd&apos;hui</th><th className="p-3">État</th></tr></thead>
-      <tbody>
-        {rows.map((r, i) => (
-          <tr key={i} className="border-t">
-            <td className="p-3">{frDate(r.date)}</td><td className="p-3">{r.pack.name}</td>
-            <td className="p-3">{ALERT_LABEL[r.type]} J-{r.daysLeft}</td><td className="p-3 text-right">{r.count}</td>
-            <td className="p-3">{r.enabled ? <span className="text-green-700">Prévue (préparée le {frDate(new Date(Date.parse(r.date) - 2 * 86400000).toISOString())})</span> : <span className="text-gray-500">Désactivée</span>}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <>
+      <Box title="Filtrage des Relances">
+        {missing && <div className="alert alert-danger">Choisissez une opération ou une campagne, et le type d&apos;alerte correspondant.</div>}
+        <FilterForm ops={ops} packs={packs} opTypes={OPERATION_TYPES} packTypes={PACK_TYPES} />
+      </Box>
+      <Suspense fallback={null}><Queue /></Suspense>
+      <Box title="Fonctionnement des relances automatiques">
+        <Suspense fallback={null}><ModeBanner /></Suspense>
+        <p className="m-t">Les relances automatiques (J-15, J-10 et J-5 avant chaque date butoir : commande, livraisons, facturation, devis transport) sont <strong>préparées deux jours à l&apos;avance</strong> pour les adhérents qui n&apos;ont pas terminé l&apos;étape, et les administrateurs en sont avertis par e-mail. <strong>Elles ne partent que si vous les autorisez</strong> ci-dessus.</p>
+        <p>Les relances autorisées partent le jour prévu, à 10 h et 17 h. Une relance devenue inutile (étape terminée entre-temps) n&apos;est pas envoyée. L&apos;annonce d&apos;une nouvelle campagne part automatiquement le jour de son ouverture. Canal : l&apos;e-mail pour les adhérents qui l&apos;acceptent (avec leurs suppléants en copie), sinon le SMS.</p>
+        <RunNow />
+      </Box>
+      <Suspense fallback={null}><Settings /></Suspense>
+      <Suspense fallback={null}><Calendar /></Suspense>
+    </>
+  );
+}
+
+/** Relances en attente, regroupées : un lien ouvre la liste filtrée correspondante. */
+async function Queue() {
+  const groups = await queueGroups();
+  const merged = new Map<string, { pack_id: number; pack: string; type: number; days: number; dates: Set<string>; pending: number; allowed: number }>();
+  for (const g of groups) {
+    const k = `${g.pack_id}_${g.type_alert}_${g.nb_days}`;
+    const m = merged.get(k) ?? { pack_id: g.pack_id, pack: g.pack, type: Number(g.type_alert), days: g.nb_days, dates: new Set(), pending: 0, allowed: 0 };
+    m.dates.add(frDate(g.date)); m.pending += g.pending; m.allowed += g.allowed; merged.set(k, m);
+  }
+  return (
+    <Box title="Relances en attente">
+      {!merged.size ? <p className="text-muted">Aucune relance en file d&apos;attente. Les relances automatiques sont préparées deux jours avant leur date d&apos;envoi.</p> : (
+        <table className="table table-striped b-t b-b">
+          <thead><tr><th>Campagne</th><th>Type d&apos;alerte</th><th>Envoi prévu</th><th className="text-right">À autoriser</th><th className="text-right">Autorisées</th><th /></tr></thead>
+          <tbody>
+            {[...merged.values()].map((g) => (
+              <tr key={`${g.pack_id}_${g.type}_${g.days}`}>
+                <td>{g.pack}</td><td>{typeText("pack", g.type, g.days)}</td><td>{[...g.dates].join(", ")}</td>
+                <td className="text-right">{g.pending}</td><td className="text-right">{g.allowed}</td>
+                <td className="text-right"><Link href={`/communication/relances?campagne=${g.pack_id}&type=${g.type}_${g.days}`} title="Voir les relances"><i className="fa fa-fw fa-search text-muted text-lg" /></Link></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Box>
+  );
+}
+
+async function Settings() {
+  const packs = await activePacks();
+  if (!packs.length) return null;
+  const settings = await getSettings(packs.map((p) => p.id));
+  return (
+    <Box title="Réglages par campagne">
+      {packs.map((p, i) => {
+        const s = settings.find((x) => x.pack_id === p.id)!;
+        return (
+          <div key={p.id}>
+            {i > 0 && <hr />}
+            <p><strong>{p.name}</strong><br />
+              <small className="text-muted">Fin des commandes : {frDate(p.order_deadline) || "—"} · Fin des livraisons : {frDate(p.delivery_deadline) || "—"} · Fin de la facturation : {frDate(p.billing_deadline) || "—"}
+                {p.cadenced_deliveries_deadline ? ` · Fin du devis transport : ${frDate(p.cadenced_deliveries_deadline)}` : ""}</small></p>
+            <SettingForm packId={p.id} enabled={s.enabled} days={s.days.join(", ")} />
+          </div>
+        );
+      })}
+    </Box>
+  );
+}
+
+async function Calendar() {
+  const rows = await calendar(45);
+  return (
+    <Box title="Calendrier des relances automatiques (45 prochains jours)">
+      {!rows.length ? <p className="text-muted">Aucune relance automatique dans les 45 prochains jours.</p> : (
+        <table className="table table-striped b-t b-b">
+          <thead><tr><th>Date d&apos;envoi</th><th>Campagne</th><th>Type d&apos;alerte</th><th className="text-right">Adhérents en retard aujourd&apos;hui</th><th>État</th></tr></thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i}>
+                <td>{frDate(r.date)}</td><td>{r.pack.name}</td><td>{typeText("pack", r.type, r.daysLeft)}</td><td className="text-right">{r.count}</td>
+                <td>{r.enabled ? <span className="text-green">Prévue (préparée le {frDate(new Date(Date.parse(r.date) - 2 * 86400000).toISOString())})</span> : <span className="text-muted">Désactivée</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Box>
   );
 }
 
 export default function Page({ searchParams }: { searchParams: Search }) {
   return (
     <>
-      <PageTitle dot={false}>Gestion des relances</PageTitle>
-      <CommTabs active="/communication/relances" />
-      <Suspense fallback={null}><ModeBanner /></Suspense>
-      <div className="space-y-6">
-        <Card title="Fonctionnement">
-          <div className="space-y-2 p-5 text-[14px] text-gray-700">
-            <p>Comme dans l&apos;outil d&apos;origine, les relances automatiques (J-15, J-10 et J-5 avant chaque date butoir : commande, livraisons, facturation, devis transport) sont <strong>préparées deux jours à l&apos;avance</strong> pour les adhérents qui n&apos;ont pas terminé l&apos;étape. Les administrateurs en sont avertis par e-mail. <strong>Elles ne partent que si vous les autorisez</strong> ci-dessous.</p>
-            <p>Les relances autorisées partent le jour prévu, à 10 h et 17 h. Une relance devenue inutile (étape terminée entre-temps) n&apos;est pas envoyée. L&apos;annonce d&apos;une nouvelle campagne part automatiquement le jour de son ouverture. Les relances manuelles, ajoutées depuis le suivi d&apos;une opération, attendent aussi votre autorisation.</p>
-            <p>Canal : l&apos;e-mail pour les adhérents qui l&apos;acceptent (avec leurs suppléants en copie), sinon le SMS. Deux jours avant la fin des commandes et des livraisons, les administrateurs reçoivent la liste des adhérents à relancer par téléphone.</p>
-          </div>
-          <RunNow />
-        </Card>
-        <Suspense fallback={<p className="p-5">Chargement…</p>}><Groups searchParams={searchParams} /></Suspense>
-        <Card title="Réglages par campagne"><Suspense fallback={<p className="p-5">Chargement…</p>}><Settings /></Suspense></Card>
-        <Card title="Calendrier des relances automatiques"><Suspense fallback={<p className="p-5">Chargement…</p>}><Calendar /></Suspense></Card>
-      </div>
+      <PageTitle>Gestion des relances</PageTitle>
+      <Suspense fallback={<p className="p-a">Chargement…</p>}><Content searchParams={searchParams} /></Suspense>
     </>
   );
 }

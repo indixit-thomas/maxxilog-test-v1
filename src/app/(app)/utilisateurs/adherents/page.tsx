@@ -1,13 +1,17 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { FaDownload, FaUser, FaRegEdit } from "react-icons/fa";
 import { Card, PageTitle } from "@/components/ui";
 import { DataTable } from "@/components/DataTable";
-import { Toggle } from "@/components/Toggle";
 import { listAdminMembers, listMemberCompaniesStores } from "@/lib/admin-members";
 import { requireAdmin } from "@/lib/auth";
 import { membersToInvite } from "@/lib/invitations";
 import { WelcomeAll } from "./WelcomeAll";
+
+/** Interrupteur « md-switch » de l'original (lecture seule ici : la préférence se modifie dans la fiche). */
+const Switch = ({ on, label }: { on: boolean; label: string }) => (
+  <label className="md-switch" title={label}><input className="has-value" type="checkbox" checked={on} readOnly disabled aria-label={label} /><i className="green" /></label>
+);
+const div = <div className="box-divider m-a-0" />;
 
 async function Adh({ searchParams }: { searchParams: PageProps<"/utilisateurs/adherents">["searchParams"] }) {
   const { inactifs } = await searchParams;
@@ -19,8 +23,8 @@ async function Adh({ searchParams }: { searchParams: PageProps<"/utilisateurs/ad
         return {
           key: r.id, search: `${r.code} ${r.name} ${r.surnames} ${mags.join(" ")}`,
           sort: [r.code, r.name, r.surnames, r.mags.length, ...mags, r.zone ?? "", +r.accept_email, +r.accept_sms, +r.is_active, ""],
-          cells: [r.code, r.name, r.surnames, r.mags.length, ...mags, r.zone ?? "", <Toggle key="m" on={r.accept_email} />, <Toggle key="s" on={r.accept_sms} />,
-            r.is_active ? "Oui" : "Non", <Link key="e" href={`/utilisateurs/adherents/${r.id}`} title="Modifier"><FaRegEdit className="text-[20px] text-gray-600" /></Link>],
+          cells: [r.code, r.name, r.surnames, r.mags.length, ...mags, r.zone ?? "", <Switch key="m" on={r.accept_email} label="E-mail" />, <Switch key="s" on={r.accept_sms} label="SMS" />,
+            r.is_active ? "Oui" : "Non", <Link key="e" className="edit" href={`/utilisateurs/adherents/${r.id}`} title="Modifier"><i className="fa fa-fw fa-edit text-muted text-lg m-l" /></Link>],
         };
       })} />
   );
@@ -43,24 +47,26 @@ async function Welcome() {
 async function InactiveLink({ searchParams }: { searchParams: PageProps<"/utilisateurs/adherents">["searchParams"] }) {
   const { inactifs } = await searchParams;
   return inactifs === "1"
-    ? <Link href="/utilisateurs/adherents" className="flex items-center gap-2 hover:underline"><FaUser className="text-gray-500" /> Masquer les adhérents inactifs</Link>
-    : <Link href="/utilisateurs/adherents?inactifs=1" className="flex items-center gap-2 hover:underline"><FaUser className="text-gray-500" /> Afficher les adhérents inactifs</Link>;
+    ? <Link href="/utilisateurs/adherents"><i className="fa fa-fw fa-user text-muted" /> <span>Masquer les adhérents inactifs</span></Link>
+    : <Link href="/utilisateurs/adherents?inactifs=1"><i className="fa fa-fw fa-user text-muted" /> <span>Afficher les adhérents inactifs</span></Link>;
 }
 
 export default function Page({ searchParams }: PageProps<"/utilisateurs/adherents">) {
   return (
     <>
-      <PageTitle dot={false}>Gestion des adhérents</PageTitle>
-      <Card className="mt-8" title="Liste des adhérents" actions={<>
+      <PageTitle>Gestion des adhérents</PageTitle>
+      <Card title="Liste des adhérents" actions={<>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- téléchargement de fichier, pas une page */}
-        <a href="/api/export/adherents" className="flex items-center gap-2 hover:underline"><FaDownload className="text-gray-500" /> Export des adhérents</a>
-        <Suspense><Welcome /></Suspense>
+        <a href="/api/export/adherents"><i className="fa fa-fw fa-download text-muted" /> <span>Export des adhérents</span></a>{" "}
+        <Suspense><Welcome /></Suspense>{" "}
         <Suspense><InactiveLink searchParams={searchParams} /></Suspense>
       </>}>
-        <Suspense fallback={<p className="p-6">Chargement…</p>}><Adh searchParams={searchParams} /></Suspense>
+        {div}
+        <div className="table-responsive"><Suspense fallback={<p className="p-a">Chargement…</p>}><Adh searchParams={searchParams} /></Suspense></div>
       </Card>
-      <Card className="mt-16" title="Liste des sociétés et des magasins des adhérents">
-        <Suspense fallback={<p className="p-6">Chargement…</p>}><Soc /></Suspense>
+      <Card title="Liste des sociétés et des magasins des adhérents">
+        {div}
+        <div className="table-responsive"><Suspense fallback={<p className="p-a">Chargement…</p>}><Soc /></Suspense></div>
       </Card>
     </>
   );

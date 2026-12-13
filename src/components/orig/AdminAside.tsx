@@ -34,6 +34,7 @@ const MENU: Item[] = [
   ] },
   { label: "Communication", icon: "fa-bullhorn", children: [
     { label: "Messages d'accueil", href: "/communication/actualites" },
+    { label: "Stratégie de com", href: "/communication/strategie" },
     { label: "Mails groupés", href: "/communication" },
     { label: "Gestion relances", href: "/communication/relances" },
     { label: "Journal des envois", href: "/communication/journal" },

@@ -6,15 +6,24 @@ import { PasswordForm } from "./PasswordForm";
 async function Info({ searchParams }: { searchParams: Promise<{ premier?: string }> }) {
   const [u, sp] = await Promise.all([getCurrentUser(), searchParams]);
   return (
-    <div className="p-6 text-[14px]">
-      {(sp.premier || u.doitChangerMdp) && <p className="mb-6 bg-[#fde8ea] p-4 text-red">Pour sécuriser votre compte, choisissez votre propre mot de passe.</p>}
-      <p><b>{u.prenom} {u.nom}</b> — {u.email} — {u.role === "admin" ? "Administrateur" : "Adhérent"}</p>
-      <PasswordForm />
+    <div className="box-body">
+      {(sp.premier || u.doitChangerMdp) && <div className="alert alert-danger">Pour sécuriser votre compte, choisissez votre propre mot de passe.</div>}
+      <div className="form-group row"><label className="col-sm-3 form-control-label">Nom</label><div className="col-sm-9"><input className="form-control" value={`${u.prenom ?? ""} ${u.nom}`.trim()} disabled /></div></div>
+      <div className="form-group row"><label className="col-sm-3 form-control-label">E-mail</label><div className="col-sm-9"><input className="form-control" value={u.email} disabled /></div></div>
+      <div className="form-group row"><label className="col-sm-3 form-control-label">Rôle</label><div className="col-sm-9"><input className="form-control" value={u.role === "admin" ? "Administrateur" : "Adhérent"} disabled /></div></div>
+      <PasswordForm orig />
     </div>
   );
 }
 
 export default function Page({ searchParams }: PageProps<"/mon-compte">) {
-  return (<><PageTitle dot={false}>Mon compte</PageTitle>
-    <Card title="Changer mon mot de passe"><Suspense fallback={<p className="p-6">Chargement…</p>}><Info searchParams={searchParams as Promise<{ premier?: string }>} /></Suspense></Card></>);
+  return (
+    <>
+      <PageTitle>Mon compte</PageTitle>
+      <Card title="Changer mon mot de passe">
+        <div className="box-divider m-a-0" />
+        <Suspense fallback={<p className="box-body">Chargement…</p>}><Info searchParams={searchParams as Promise<{ premier?: string }>} /></Suspense>
+      </Card>
+    </>
+  );
 }

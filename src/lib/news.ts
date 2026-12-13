@@ -9,9 +9,10 @@ export const AUDIENCES = [
 ] as const;
 
 export type News = { id: number; title: string; content: string; start_at: string; end_at: string; target_audience: string;
-  is_promoted: boolean; is_urgent: boolean; created_at: string };
+  is_promoted: boolean; is_urgent: boolean; created_at: string; start_dt: string; end_dt: string };
 const COLS = `id, title, content, to_char(start_at, 'YYYY-MM-DD') start_at, to_char(end_at, 'YYYY-MM-DD') end_at, target_audience,
-  is_promoted, is_urgent, to_char(created_at, 'DD/MM/YYYY HH24:MI') created_at`;
+  is_promoted, is_urgent, to_char(created_at, 'DD/MM/YYYY HH24:MI') created_at,
+  to_char(start_at, 'DD/MM/YYYY HH24:MI:SS') start_dt, to_char(end_at, 'DD/MM/YYYY HH24:MI:SS') end_dt`;
 
 export const audiences = (n: Pick<News, "target_audience">) => {
   try { return (JSON.parse(n.target_audience) as string[]).filter(Boolean); } catch { return []; }
