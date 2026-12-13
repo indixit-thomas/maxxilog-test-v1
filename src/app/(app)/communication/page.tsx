@@ -10,7 +10,7 @@ import { SendForm, type PackChoice } from "./SendForm";
 async function Form() {
   await requireAdmin();
   const packs = await q<{ id: number; name: string; open: boolean }>(
-    `select id, name, coalesce(validity_end_date, order_deadline) >= now()::date open from jc.pack where pack_version = 3
+    `select id, name, coalesce(validity_end_date, order_deadline) >= jc.now_paris()::date open from jc.pack where pack_version = 3
       order by validity_start_date desc limit 15`);
   const choices: PackChoice[] = [];
   for (const p of packs) {

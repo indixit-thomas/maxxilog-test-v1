@@ -67,7 +67,7 @@ export async function saveOperation(opId: number | null, packId: number | null, 
            operation_validity_start_date = $15, operation_validity_end_date = $16, distributor_delivery_date = $17, has_repiquage = $18,
            is_repiquage_from_hq = $19, is_primary_area = $20, is_order_not_mandatory = $21, has_cadenced_deliveries = $22, is_contact_for_options_enabled = $26,
            order_deadline = coalesce($23, order_deadline), delivery_deadline = coalesce($24, delivery_deadline), billing_deadline = coalesce($25, billing_deadline),
-           updated_at = now() where id = $1`, [oid, ...opParams, f.is_contact_for_options_enabled]);
+           updated_at = jc.now_paris() where id = $1`, [oid, ...opParams, f.is_contact_for_options_enabled]);
     } else {
       const r = await c.query(
         `insert into jc.operations (name, slug, description, nb_pages, format_width, format_length, format_thickness, weight, nb_by_package, nb_by_pallet,
@@ -76,7 +76,7 @@ export async function saveOperation(opId: number | null, packId: number | null, 
            billing_deadline, is_degressive_price, rounded_by, is_canceled, is_sender_log_purged, has_auto_relance, is_alert_stack_purged, is_in_pack,
            is_contact_for_options_enabled, created_at, updated_at)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24,
-                 false, 'sup', false, false, false, false, true, $25, now(), now()) returning id`, [...opParams, f.is_contact_for_options_enabled]);
+                 false, 'sup', false, false, false, false, true, $25, jc.now_paris(), jc.now_paris()) returning id`, [...opParams, f.is_contact_for_options_enabled]);
       oid = Number(r.rows[0].id);
       if (pack) {
         const first = (await c.query(`select count(*) from jc.operation_packs where pack_id = $1`, [pack.id])).rows[0].count === "0";
@@ -87,11 +87,11 @@ export async function saveOperation(opId: number | null, packId: number | null, 
     // Prix (pack_number 0 = prix de base)
     const ps = await c.query(`select id from jc.operation_price_simple where operation_id = $1 and pack_number = 0`, [oid]);
     if (ps.rowCount)
-      await c.query(`update jc.operation_price_simple set price_store = $2, price_primary = $3, price_complementary = $4, updated_at = now() where id = $1`,
+      await c.query(`update jc.operation_price_simple set price_store = $2, price_primary = $3, price_complementary = $4, updated_at = jc.now_paris() where id = $1`,
         [ps.rows[0].id, n.price_store, n.price_primary, n.price_complementary]);
     else
       await c.query(`insert into jc.operation_price_simple (operation_id, pack_number, price_store, price_primary, price_complementary, is_degressive_price, created_at, updated_at)
-                     values ($1, 0, $2, $3, $4, false, now(), now())`, [oid, n.price_store, n.price_primary, n.price_complementary]);
+                     values ($1, 0, $2, $3, $4, false, jc.now_paris(), jc.now_paris())`, [oid, n.price_store, n.price_primary, n.price_complementary]);
     // Règles de commande
     const type = (pack?.operation_category ?? "c").toLowerCase();
     const mode = type === "d" ? "AFFECTATION" : type === "c" ? "ENGAGEMENT" : "0";
@@ -115,9 +115,9 @@ export async function saveOperation(opId: number | null, packId: number | null, 
   if (upload) {
     const vname = newVisualName(slug, upload);
     await storeVisual(vname, upload);
-    await q(`update jc.operations set image = $2, image_name = $3, updated_at = now() where id = $1`, [id, vname, upload.name.slice(0, 255)]);
+    await q(`update jc.operations set image = $2, image_name = $3, updated_at = jc.now_paris() where id = $1`, [id, vname, upload.name.slice(0, 255)]);
   } else if (values.image_remove === "on") {
-    await q(`update jc.operations set image = null, image_name = null, updated_at = now() where id = $1`, [id]);
+    await q(`update jc.operations set image = null, image_name = null, updated_at = jc.now_paris() where id = $1`, [id]);
   }
 
   redirect(pack ? `/catalogue/campagnes/${pack.id}/operations` : `/catalogue/operations/${id}`);

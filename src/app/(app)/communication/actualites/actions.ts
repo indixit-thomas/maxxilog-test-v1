@@ -20,9 +20,9 @@ export async function saveNews(id: number | null, _: NewsState, form: FormData):
   if (err) return { error: err, at: Date.now() };
   const vals = [title.slice(0, 255), content, `${start} 00:00:00`, `${end} 23:59:59`, JSON.stringify(roles), form.get("is_promoted") === "on", form.get("is_urgent") === "on", null];
   if (id) await q(`update jc.news set title = $2, content = $3, start_at = $4, end_at = $5, target_audience = $6, is_promoted = $7, is_urgent = $8,
-                    updated_by = $9, updated_at = now() where id = $1`, [id, ...vals]);
+                    updated_by = $9, updated_at = jc.now_paris() where id = $1`, [id, ...vals]);
   else await q(`insert into jc.news (title, content, start_at, end_at, target_audience, is_promoted, is_urgent, created_by, updated_by, created_at, updated_at)
-                values ($1, $2, $3, $4, $5, $6, $7, $8, $8, now(), now())`, vals);
+                values ($1, $2, $3, $4, $5, $6, $7, $8, $8, jc.now_paris(), jc.now_paris())`, vals);
   redirect("/communication/actualites");
 }
 

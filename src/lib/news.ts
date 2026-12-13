@@ -25,7 +25,7 @@ export async function getNews(id: number) {
 
 /** Actualités en cours pour un public : la plus récente « à la une » à part, les autres en liste. */
 export async function currentNews(role: (typeof AUDIENCES)[number]["id"]) {
-  const rows = await q<News>(`select ${COLS} from jc.news where start_at <= now() and end_at >= now() and target_audience like $1 order by id desc`,
+  const rows = await q<News>(`select ${COLS} from jc.news where start_at <= jc.now_paris() and end_at >= jc.now_paris() and target_audience like $1 order by id desc`,
     [`%"${role}"%`]);
   return { promoted: rows.find((r) => r.is_promoted) ?? null, others: rows.filter((r) => !r.is_promoted) };
 }

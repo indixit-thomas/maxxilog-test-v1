@@ -73,7 +73,7 @@ export async function duplicateForTest(packId: number) {
           if (table === "operation_price_simple")
             await c.query(
               `insert into jc.operation_price_decreasing (operation_price_simple_id, to_value, price, created_at, updated_at)
-               select $2, to_value, price, now(), now() from jc.operation_price_decreasing where operation_price_simple_id = $1`, [r.id, nid]);
+               select $2, to_value, price, jc.now_paris(), jc.now_paris() from jc.operation_price_decreasing where operation_price_simple_id = $1`, [r.id, nid]);
         }
       }
       await c.query(`insert into jc.operation_user (operation_id, user_id) select $2, user_id from jc.operation_user where operation_id = $1`, [oldOp, newOp]);

@@ -67,7 +67,7 @@ export async function queue(a: { packId: number; type: AlertType; nbDays: number
   const opId = (await getOperations(a.packId))[0]?.id ?? null;
   const r = await q(
     `insert into jc.alert_stack (user_id, pack_id, operation_id, nb_days, date, type_alert, type_com, text_specific, is_forced, is_allowed, created_at, updated_at)
-     select t.u, $1, $2, $3, $4::date, $5, t.c, $6, false, $7, now(), now() from unnest($8::bigint[], $9::int[]) t(u, c)
+     select t.u, $1, $2, $3, $4::date, $5, t.c, $6, false, $7, jc.now_paris(), jc.now_paris() from unnest($8::bigint[], $9::int[]) t(u, c)
       where not exists (select 1 from jc.alert_stack s where s.pack_id = $1 and s.user_id = t.u and s.type_alert = $5
                           and s.nb_days = $3 and s.date = $4::date and s.text_specific is not distinct from $6)
      returning id`,
@@ -156,7 +156,7 @@ async function send(day: string, log: string[], all: SendResult[]) {
       const res = await sendMessage({ ...recipients(m, Number(r.type_com)), cc: cc.get(m.user_id), ...msg,
         userId: m.user_id, operationId: null, orderId: m.order?.id });
       all.push(res);
-      if (res.email === "erreur" || res.sms === "erreur") { await q(`update jc.alert_stack set is_forced = true, updated_at = now() where id = $1`, [r.id]); failed++; }
+      if (res.email === "erreur" || res.sms === "erreur") { await q(`update jc.alert_stack set is_forced = true, updated_at = jc.now_paris() where id = $1`, [r.id]); failed++; }
       else { await q(`delete from jc.alert_stack where id = $1`, [r.id]); if (res.email !== "ignore" || res.sms !== "ignore") sent++; }
     }
     log.push(`${p.name} : ${sent} relance(s) envoyée(s)${done ? `, ${done} devenue(s) inutile(s)` : ""}${failed ? `, ${failed} en échec (nouvel essai au prochain passage)` : ""}`);

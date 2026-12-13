@@ -85,7 +85,7 @@ export async function manageAlerts(ids: number[], action: "autoriser" | "retirer
   if (!list.length) return "Aucune relance sélectionnée.";
   const r = action === "supprimer"
     ? await q(`delete from jc.alert_stack where id = any($1::bigint[]) returning id`, [list])
-    : await q(`update jc.alert_stack set is_allowed = $2, updated_at = now() where id = any($1::bigint[]) returning id`, [list, action === "autoriser"]);
+    : await q(`update jc.alert_stack set is_allowed = $2, updated_at = jc.now_paris() where id = any($1::bigint[]) returning id`, [list, action === "autoriser"]);
   refresh();
   const n = r.length;
   return action === "supprimer" ? `${n} relance${n > 1 ? "s ont été supprimées" : " a été supprimée"}.`

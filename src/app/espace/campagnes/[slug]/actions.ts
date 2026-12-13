@@ -80,11 +80,11 @@ export async function saveStep1(slug: string, _: StepState, form: FormData): Pro
     if (!orderId) {
       const r = await c.query(
         `insert into jc.order_pack (user_id, pack_id, is_draft, cadenced_deliveries_refuse, no_order_all, created_by, updated_by, created_at, updated_at)
-         values ($1, $2, true, false, false, $1, $1, now(), now()) returning id`, [uid, pack.id]);
+         values ($1, $2, true, false, false, $1, $1, jc.now_paris(), jc.now_paris()) returning id`, [uid, pack.id]);
       orderId = Number(r.rows[0].id);
     }
     await c.query(
-      `update jc.order_pack set is_draft = $2, no_order_all = $3, amount_repiquage = $4, updated_by = $5, updated_at = now() where id = $1`,
+      `update jc.order_pack set is_draft = $2, no_order_all = $3, amount_repiquage = $4, updated_by = $5, updated_at = jc.now_paris() where id = $1`,
       [orderId, draft, !draft && noOrderAll, Math.round(total * 100) / 100, uid]);
     for (const s of stores) {
       const mine = priced.filter((r) => r.s.id === s.id);
@@ -92,29 +92,29 @@ export async function saveStep1(slug: string, _: StepState, form: FormData): Pro
       let st = await c.query(`select id from jc.order_pack_store where order_pack_id = $1 and store_id = $2`, [orderId, s.id]);
       if (!st.rowCount) st = await c.query(
         `insert into jc.order_pack_store (order_pack_id, store_id, amount_repiquage, created_by, updated_by, created_at, updated_at)
-         values ($1, $2, $3, $4, $4, now(), now()) returning id`, [orderId, s.id, amount, uid]);
-      else await c.query(`update jc.order_pack_store set amount_repiquage = $2, updated_by = $3, updated_at = now() where id = $1`, [st.rows[0].id, amount, uid]);
+         values ($1, $2, $3, $4, $4, jc.now_paris(), jc.now_paris()) returning id`, [orderId, s.id, amount, uid]);
+      else await c.query(`update jc.order_pack_store set amount_repiquage = $2, updated_by = $3, updated_at = jc.now_paris() where id = $1`, [st.rows[0].id, amount, uid]);
       const storeLine = Number(st.rows[0].id);
       for (const r of mine) {
         let opo = await c.query(`select id from jc.order_pack_operation where order_pack_store_id = $1 and operation_id = $2`, [storeLine, r.o.id]);
         if (!opo.rowCount) opo = await c.query(
           `insert into jc.order_pack_operation (order_pack_id, operation_id, order_pack_store_id, no_order, has_primary_area_initial_quantity,
              initial_quantity_primary_area, created_by, updated_by, created_at, updated_at)
-           values ($1, $2, $3, $4, $5, $6, $7, $7, now(), now()) returning id`, [orderId, r.o.id, storeLine, r.noOrder, r.zp > 0, r.zp || null, uid]);
+           values ($1, $2, $3, $4, $5, $6, $7, $7, jc.now_paris(), jc.now_paris()) returning id`, [orderId, r.o.id, storeLine, r.noOrder, r.zp > 0, r.zp || null, uid]);
         else await c.query(
           `update jc.order_pack_operation set no_order = $2, has_primary_area_initial_quantity = $3, initial_quantity_primary_area = $4,
-             updated_by = $5, updated_at = now() where id = $1`, [opo.rows[0].id, r.noOrder, r.zp > 0, r.zp || null, uid]);
+             updated_by = $5, updated_at = jc.now_paris() where id = $1`, [opo.rows[0].id, r.noOrder, r.zp > 0, r.zp || null, uid]);
         const opoId = Number(opo.rows[0].id);
         const link = await c.query(`select order_pack_repiquage_id id from jc.order_pack_operation_order_pack_repiquage where order_pack_operation_id = $1`, [opoId]);
         const vals = [r.rep, r.price, r.noOrder ? null : r.qs, r.noOrder ? null : r.qp, r.noOrder ? null : r.qo, uid];
         if (link.rowCount)
           await c.query(
             `update jc.order_pack_repiquage set repiquage_id = $2, price = $3, quantity_store = $4, quantity_primary_area = $5, quantity_other_area = $6,
-               updated_by = $7, updated_at = now() where id = $1`, [link.rows[0].id, ...vals]);
+               updated_by = $7, updated_at = jc.now_paris() where id = $1`, [link.rows[0].id, ...vals]);
         else {
           const rep = await c.query(
             `insert into jc.order_pack_repiquage (repiquage_id, price, quantity_store, quantity_primary_area, quantity_other_area, created_by, updated_by, created_at, updated_at)
-             values ($1, $2, $3, $4, $5, $6, $6, now(), now()) returning id`, vals);
+             values ($1, $2, $3, $4, $5, $6, $6, jc.now_paris(), jc.now_paris()) returning id`, vals);
           await c.query(`insert into jc.order_pack_operation_order_pack_repiquage values ($1, $2)`, [opoId, rep.rows[0].id]);
         }
       }
@@ -201,15 +201,15 @@ export async function saveStep2(slug: string, _: StepState, form: FormData): Pro
     for (const d of rows)
       await c.query(
         `insert into jc.order_pack_delivery (delivery_point_id, order_pack_operation_id, type, quantity, created_by, updated_by, created_at, updated_at)
-         values ($1, $2, $3, $4, $5, $5, now(), now())`, [d.point, d.opo, d.type, d.qty, m.jcUserId]);
+         values ($1, $2, $3, $4, $5, $5, jc.now_paris(), jc.now_paris())`, [d.point, d.opo, d.type, d.qty, m.jcUserId]);
     // Une seule société : la facturation est enregistrée d'office (étape 3 de l'outil d'origine)
     if (companies.length === 1) {
       await c.query(`delete from jc.order_pack_billing where order_pack_id = $1`, [order.id]);
       await c.query(
         `insert into jc.order_pack_billing (order_pack_id, company_id, amount, created_by, updated_by, created_at, updated_at)
-         values ($1, $2, $3, $4, $4, now(), now())`, [order.id, companies[0].id, order.amount_repiquage + order.amount_options, m.jcUserId]);
+         values ($1, $2, $3, $4, $4, jc.now_paris(), jc.now_paris())`, [order.id, companies[0].id, order.amount_repiquage + order.amount_options, m.jcUserId]);
     }
-    await c.query(`update jc.order_pack set updated_by = $2, updated_at = now() where id = $1`, [order.id, m.jcUserId]);
+    await c.query(`update jc.order_pack set updated_by = $2, updated_at = jc.now_paris() where id = $1`, [order.id, m.jcUserId]);
   });
   await recap(m.jcUserId, slug);
   refresh();
@@ -235,8 +235,8 @@ export async function saveStep3(slug: string, _: StepState, form: FormData): Pro
     for (const r of rows)
       await c.query(
         `insert into jc.order_pack_billing (order_pack_id, company_id, amount, created_by, updated_by, created_at, updated_at)
-         values ($1, $2, $3, $4, $4, now(), now())`, [order.id, r.company, r.cents / 100, m.jcUserId]);
-    await c.query(`update jc.order_pack set updated_by = $2, updated_at = now() where id = $1`, [order.id, m.jcUserId]);
+         values ($1, $2, $3, $4, $4, jc.now_paris(), jc.now_paris())`, [order.id, r.company, r.cents / 100, m.jcUserId]);
+    await c.query(`update jc.order_pack set updated_by = $2, updated_at = jc.now_paris() where id = $1`, [order.id, m.jcUserId]);
   });
   await recap(m.jcUserId, slug);
   refresh();
@@ -280,9 +280,9 @@ export async function saveStep4(slug: string, _: StepState, form: FormData): Pro
       for (const l of lines)
         await c.query(
           `insert into jc.order_pack_cadenced_deliveries (order_pack_operation_id, activate_cadenced_deliveries, created_by, updated_by, created_at, updated_at)
-           values ($1, $2, $3, $3, now(), now())`, [l.opo_id, chosen.has(l.opo_id), m.jcUserId]);
+           values ($1, $2, $3, $3, jc.now_paris(), jc.now_paris())`, [l.opo_id, chosen.has(l.opo_id), m.jcUserId]);
     await c.query(
-      `update jc.order_pack set cadenced_deliveries_refuse = $2, cadenced_delivery_total_amount = 0, updated_by = $3, updated_at = now() where id = $1`,
+      `update jc.order_pack set cadenced_deliveries_refuse = $2, cadenced_delivery_total_amount = 0, updated_by = $3, updated_at = jc.now_paris() where id = $1`,
       [order.id, refuse, m.jcUserId]);
   });
   await recap(m.jcUserId, slug);
@@ -325,9 +325,9 @@ export async function saveStep4Plan(slug: string, _: StepState, form: FormData):
       for (const r of p.rows)
         await c.query(
           `insert into jc.order_pack_cadenced_delivery (order_pack_cadenced_deliveries_id, week, quantity, amount, created_by, updated_by, created_at, updated_at)
-           values ($1, $2, $3, $4, $5, $5, now(), now())`, [id, r.week, r.quantity, r.amount, m.jcUserId]);
+           values ($1, $2, $3, $4, $5, $5, jc.now_paris(), jc.now_paris())`, [id, r.week, r.quantity, r.amount, m.jcUserId]);
     }
-    await c.query(`update jc.order_pack set cadenced_delivery_total_amount = $2, updated_by = $3, updated_at = now() where id = $1`, [order.id, total, m.jcUserId]);
+    await c.query(`update jc.order_pack set cadenced_delivery_total_amount = $2, updated_by = $3, updated_at = jc.now_paris() where id = $1`, [order.id, total, m.jcUserId]);
   });
   await recap(m.jcUserId, slug);
   refresh();
@@ -344,7 +344,7 @@ export async function saveStep5(slug: string, _: StepState, form: FormData): Pro
   const v = form.get("contact");
   if (v !== "1" && v !== "0") return { error: "Veuillez indiquer si vous souhaitez être contacté." };
   const wanted = v === "1", edit = order.contact_at !== null;
-  await q(`update jc.order_pack set contact_required = $2, contact_required_at = now(), updated_by = $3, updated_at = now() where id = $1`,
+  await q(`update jc.order_pack set contact_required = $2, contact_required_at = jc.now_paris(), updated_by = $3, updated_at = jc.now_paris() where id = $1`,
     [order.id, wanted, m.jcUserId]);
   const to = emailList(process.env.OPTIONS_EMAIL_TO);
   if (to.length && (edit || wanted)) {

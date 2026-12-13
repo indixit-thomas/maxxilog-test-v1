@@ -232,12 +232,12 @@ export async function saveRow(e: Entity, id: number | null, values: Record<strin
     for (const [k, v] of Object.entries(e.defaults)) if (data[k] === null && v !== undefined && k in data) data[k] = v as never;
     if (rowId) {
       const keys = Object.keys(data);
-      await c.query(`update jc.${e.table} set ${keys.map((k, i) => `${k} = $${i + 2}`).join(", ")}${e.noTimestamps ? "" : ", updated_at = now()"} where id = $1`, [rowId, ...keys.map((k) => data[k])]);
+      await c.query(`update jc.${e.table} set ${keys.map((k, i) => `${k} = $${i + 2}`).join(", ")}${e.noTimestamps ? "" : ", updated_at = jc.now_paris()"} where id = $1`, [rowId, ...keys.map((k) => data[k])]);
     } else {
       const all = { ...e.defaults, ...Object.fromEntries(Object.entries(data).filter(([, v]) => v !== null)) };
       const keys = Object.keys(all);
       const r = await c.query(`insert into jc.${e.table} (${keys.join(", ")}${e.noTimestamps ? "" : ", created_at, updated_at"})
-         values (${keys.map((_, i) => `$${i + 1}`).join(", ")}${e.noTimestamps ? "" : ", now(), now()"}) returning id`,
+         values (${keys.map((_, i) => `$${i + 1}`).join(", ")}${e.noTimestamps ? "" : ", jc.now_paris(), jc.now_paris()"}) returning id`,
         keys.map((k) => all[k]));
       rowId = Number(r.rows[0].id);
     }

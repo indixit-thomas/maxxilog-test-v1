@@ -36,14 +36,14 @@ export async function runImport(type: ImportType, operationId: number, table: st
       if (!storeId) { fail(`code_magasin non trouvé : ${code}`); continue; }
       const qty = Number(rawQty.replace(/\D/g, "") || 0);
       const upd = await c.query(
-        `update jc.${t.table} set quantity = $3, ${kind !== null ? "type = $4, " : ""}updated_at = now() where operation_id = $1 and store_id = $2`,
+        `update jc.${t.table} set quantity = $3, ${kind !== null ? "type = $4, " : ""}updated_at = jc.now_paris() where operation_id = $1 and store_id = $2`,
         kind !== null ? [operationId, storeId, qty, kind] : [operationId, storeId, qty]);
       if (!upd.rowCount) await c.query(
         `insert into jc.${t.table} (operation_id, store_id, quantity${kind !== null ? ", type" : ""}, created_at, updated_at)
-         values ($1, $2, $3${kind !== null ? ", $4" : ""}, now(), now())`, kind !== null ? [operationId, storeId, qty, kind] : [operationId, storeId, qty]);
+         values ($1, $2, $3${kind !== null ? ", $4" : ""}, jc.now_paris(), jc.now_paris())`, kind !== null ? [operationId, storeId, qty, kind] : [operationId, storeId, qty]);
       rep.success++;
     }
-    await c.query(`insert into jc.pack_import (operation_id, type, nb_line, nb_success, nb_error, created_at, updated_at) values ($1, $2, $3, $4, $5, now(), now())`,
+    await c.query(`insert into jc.pack_import (operation_id, type, nb_line, nb_success, nb_error, created_at, updated_at) values ($1, $2, $3, $4, $5, jc.now_paris(), jc.now_paris())`,
       [operationId, t.label, rep.nbLine, rep.success, rep.error]);
   });
   return rep;
@@ -58,5 +58,5 @@ export const importHistory = () => q<{ id: number; date: string; op: string; pac
 export const importableOperations = () => q<{ id: number; label: string; cat: string | null }>(
   `select o.id, o.name || coalesce(' — ' || p.name, '') label, p.operation_category cat
      from jc.operations o left join jc.operation_packs x on x.operation_id = o.id left join jc.pack p on p.id = x.pack_id
-    where coalesce(p.validity_end_date, o.operation_validity_end_date, now()::date) >= now()::date - 90
+    where coalesce(p.validity_end_date, o.operation_validity_end_date, jc.now_paris()::date) >= jc.now_paris()::date - 90
     order by coalesce(p.validity_start_date, o.operation_validity_start_date) desc nulls last, o.name`);

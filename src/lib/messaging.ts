@@ -136,7 +136,7 @@ export async function sendMessage(m: Outgoing): Promise<SendResult> {
   try {
     await q(
       `insert into jc.sender_log (operation_id, orders_id, user_id, type_communication, succes, content, date_send, sended_to, subject, created_at, updated_at)
-       values ($1, $2, $3, $4, $5, $6, now(), $7, $8, now(), now())`,
+       values ($1, $2, $3, $4, $5, $6, jc.now_paris(), $7, $8, jc.now_paris(), jc.now_paris())`,
       [m.operationId ?? null, m.orderId ?? null, m.userId ?? null, ok ? 1 : 0, ok, content,
        [realEmail, realPhone].filter(Boolean).join(", ").slice(0, 255), m.subject.slice(0, 255)]);
   } catch (e) {
