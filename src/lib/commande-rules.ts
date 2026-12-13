@@ -4,7 +4,7 @@ export type Pack = {
   id: number; name: string; slug: string; description: string | null; description_step1: string | null;
   validity_start_date: string; validity_end_date: string; order_deadline: string | null;
   delivery_deadline: string | null; billing_deadline: string | null; operation_category: string | null;
-  cadenced_deliveries_deadline: string | null;
+  cadenced_deliveries_deadline: string | null; options_deadline: string | null;
 };
 
 export type Operation = {
@@ -19,6 +19,8 @@ export type Operation = {
   is_degressive: boolean; tiers: { to: number; price: number }[];
   /** paramètres de la catégorie (operation_category_config) */
   has_primary: boolean; has_complementary: boolean; cfg_no_order: boolean; has_cadenced: boolean;
+  /** étape 5 : l'adhérent indique s'il veut être contacté pour les options Carte Magique */
+  has_contact: boolean;
   catalog_delivery_start_date: string | null; catalog_delivery_end_date: string | null;
   /** paramètres de l'opération */
   has_repiquage: boolean; from_hq: boolean; hq_repiquage_id: number | null; hq_repiquage: string | null; is_order_not_mandatory: boolean;
@@ -38,9 +40,11 @@ export type Order = {
   updated_at: string | null; lines: Line[];
   /** étape 4 : livraison cadencée refusée, montant total du devis transport */
   cad_refuse: boolean; cad_total: number;
+  /** étape 5 : contact souhaité pour les options (null tant que l'adhérent n'a pas répondu) */
+  contact_required: boolean | null; contact_at: string | null;
 };
 
-export type Steps = { s1: boolean; s2: boolean; s3: boolean; s4: boolean; has4: boolean; validated: boolean };
+export type Steps = { s1: boolean; s2: boolean; s3: boolean; s4: boolean; has4: boolean; s5: boolean; has5: boolean; validated: boolean };
 
 /** Étape 4 : magasins ayant demandé la livraison cadencée, et leurs livraisons (semaine ISO, palettes, montant). */
 export type Cadence = { opo_id: number; store_id: number; active: boolean; rows: { week: number; quantity: number; amount: number }[] };

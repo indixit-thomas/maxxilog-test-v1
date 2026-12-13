@@ -58,6 +58,7 @@ export function OperationForm({ op, packId, back }: { op: Partial<OpForm>; packI
         {flag("is_primary_area", "Quantité zone primaire")}
         {flag("complementary_quantity", "Quantité zone complémentaire")}
         {flag("has_cadenced_deliveries", "Livraisons cadencées")}
+        {flag("is_contact_for_options_enabled", "Étape 5 : contact pour les options Carte Magique")}
       </Section>
       {state?.error && <p role="alert" className="mx-5 bg-red/10 px-4 py-3 text-[14px] text-red">{state.error}</p>}
       <div className="mx-5 mt-6 flex items-center justify-end gap-8 border-t border-gray-100 pt-6">

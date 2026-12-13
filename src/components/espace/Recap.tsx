@@ -69,6 +69,13 @@ export function Recap({ ops, stores, order, deliveries, billings, points, compan
           {order.cad_total > 0 && <p className="mt-2 font-semibold">Devis transport : {eur(order.cad_total)} HT (facturé directement par Maxxilog)</p>}
         </div>
       )}
+      {ops.some((o) => o.has_contact) && !order.no_order_all && (
+        <div className="mt-6">
+          <p className="mb-2 font-semibold">Options Carte Magique</p>
+          <p className="text-gray-700">{order.contact_required === null ? "–"
+            : order.contact_required ? "Je souhaite être contacté par le Service Carte Magique." : "Je ne souhaite pas être contacté par le Service Carte Magique."}</p>
+        </div>
+      )}
       <div className="mt-6 grid gap-6 md:grid-cols-2">
         <div>
           <p className="mb-2 font-semibold">Facturation</p>

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { FaCubes, FaMapMarkerAlt, FaEuroSign, FaTruck, FaChartLine, FaEye, FaDownload, FaChevronDown } from "react-icons/fa";
+import { FaCubes, FaMapMarkerAlt, FaEuroSign, FaTruck, FaStar, FaChartLine, FaEye, FaDownload, FaChevronDown } from "react-icons/fa";
 import { Band, PageTitle, fmtDate, fmtNum } from "@/components/ui";
 import { Gauge } from "@/components/Gauge";
 import { getClosedFigures, getDashboard, getPackDashboard, type DashPack } from "@/lib/dashboard";
@@ -36,6 +36,7 @@ async function PackBlock({ pack, today }: { pack: DashPack; today: string }) {
     { k: "2", icon: <FaMapMarkerAlt />, t: "LIVRAISON", phase: "Livraison des Commandes", end: pack.delivery_deadline, part: "ayant programmé une livraison", v: d.steps.s2 },
     { k: "3", icon: <FaEuroSign />, t: "FACTURATION", phase: "Facturation des Commandes", end: pack.billing_deadline, part: "ayant renseigné leur facturation", v: d.steps.s3 },
     ...(d.has4 ? [{ k: "4", icon: <FaTruck />, t: "DEVIS TRANSPORT", phase: "Devis transport", end: pack.cadenced_deliveries_deadline, part: "ayant renseigné leurs devis transport", v: d.steps.s4 }] : []),
+    ...(d.has5 ? [{ k: "5", icon: <FaStar />, t: "OPTIONS", phase: "Options Carte Magique", end: pack.options_deadline ?? pack.order_deadline, part: "ayant renseigné leurs options", v: d.steps.s5 }] : []),
   ];
   const master = d.ops[0];
   return (

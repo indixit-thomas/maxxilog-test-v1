@@ -127,6 +127,17 @@ export function adminLateList(a: { pack: string; type: 17 | 18; members: { code:
 }
 
 // ------------------------------------------------------------ compte
+/** Étape 5 : avis au Service Carte Magique (ConfirmContactPreferencePack / ConfirmEditContactPreferencePack d'origine). */
+export function optionsContact(a: { pack: string; person: Person & { code: string | null }; wanted: boolean; edit: boolean }) {
+  const who = `${a.person.civility ?? ""} ${a.person.name ?? ""} ${a.person.surnames ?? ""}`.replace(/\s+/g, " ").trim();
+  const ask = a.edit ? `à ${a.wanted ? "" : "ne pas "}être contacté` : "à être contacté";
+  return {
+    subject: `${a.pack} : ${a.wanted ? "demande de contact" : "pas de contact"} pour les options Carte Magique`,
+    html: layout(`<p>Bonjour,</p><p>L'adhérent suivant a demandé aujourd'hui ${ask} pour le choix des options de la campagne ${esc(a.pack)} :</p>
+<p><strong>${esc(who)}</strong> (${esc(a.person.code ?? "")})</p>`),
+  };
+}
+
 export function passwordReset(a: { person: Person; link: string; hours: number }) {
   return {
     subject: "JouéClub catalogues / Modification de votre mot de passe",

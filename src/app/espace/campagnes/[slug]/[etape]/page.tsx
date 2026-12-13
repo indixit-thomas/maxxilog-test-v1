@@ -7,6 +7,7 @@ import { Step1Form } from "@/components/espace/Step1Form";
 import { Step2Form } from "@/components/espace/Step2Form";
 import { Step3Form } from "@/components/espace/Step3Form";
 import { Step4Choose, Step4Plan, type Step4Store } from "@/components/espace/Step4Form";
+import { Step5Form } from "@/components/espace/Step5Form";
 import { Recap } from "@/components/espace/Recap";
 import { getMember } from "@/lib/member";
 import {
@@ -20,9 +21,9 @@ async function Step({ slug, etape }: { slug: string; etape: string }) {
   const { pack, ops, stores, order, deliveries, billings, cadences, steps } = c;
   const storeIds = stores.map((s) => s.id);
   // Comme l'outil d'origine, chaque étape se fige une fois validée (un administrateur peut la reprendre).
-  const done = { "etape-1": steps.s1, "etape-2": deliveries.length > 0, "etape-3": billings.length > 0, "etape-4": steps.s4, recapitulatif: true }[etape] ?? true;
+  const done = { "etape-1": steps.s1, "etape-2": deliveries.length > 0, "etape-3": billings.length > 0, "etape-4": steps.s4, "etape-5": order?.contact_at != null, recapitulatif: true }[etape] ?? true;
   const op4 = cadencedOp(ops);
-  if (etape === "etape-4" && !op4) notFound();
+  if ((etape === "etape-4" && !op4) || (etape === "etape-5" && !steps.has5)) notFound();
   const editable = m.asAdmin || (!isClosed(pack) && !done);
 
   let body: React.ReactNode;
@@ -45,11 +46,16 @@ async function Step({ slug, etape }: { slug: string; etape: string }) {
     const s4: Step4Store[] = stores.flatMap((s) => order.lines.filter((l) => l.store_id === s.id && l.operation_id === op4.id && !l.no_order && l.qs > 0)
       .map((l) => ({ opo_id: l.opo_id, store_id: s.id, name: s.name, qty: l.qs, pallets: pallets(l.qs, op4) })));
     const active = s4.filter((s) => cadences.some((c) => c.opo_id === s.opo_id && c.active));
-    if (order.cad_refuse && !m.asAdmin) body = <p className="p-8 text-center text-gray-600">Vous avez refusé la livraison cadencée pour cette campagne.</p>;
+    const next = steps.has5 ? { href: "etape-5", label: "Passer à l'étape 5" } : { href: "recapitulatif", label: "Voir le récapitulatif" };
+    if (order.cad_refuse && !m.asAdmin)
+      body = <p className="p-8 text-center text-gray-600">Vous avez refusé la livraison cadencée pour cette campagne.{" "}
+        <Link className="text-brand underline" href={`/espace/campagnes/${slug}/${next.href}`}>{next.label}</Link></p>;
     else if (!s4.length) body = <p className="p-8 text-center text-gray-600">Aucun point de vente ne reçoit l&apos;opération {op4.name} en magasin : cette étape ne vous concerne pas.</p>;
     else if (active.length)
       body = <Step4Plan slug={slug} editable={editable} stores={active} weeks={deliveryWeeks(op4)} quotes={await getQuotes(active.map((s) => s.store_id))} cadences={cadences} />;
     else body = <Step4Choose slug={slug} editable={editable} opName={op4.name} stores={s4} cadences={cadences} />;
+  } else if (etape === "etape-5") {
+    body = <Step5Form slug={slug} packName={pack.name} editable={editable} contact={order.contact_required} />;
   } else {
     const [points, companies] = await Promise.all([getPoints(storeIds), getCompanies(m.jcUserId)]);
     body = <Recap ops={ops} stores={stores} order={order} deliveries={deliveries} billings={billings} cadences={cadences}

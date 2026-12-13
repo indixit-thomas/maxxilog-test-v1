@@ -59,7 +59,9 @@ export async function loadFollowup(slug: string, packId?: number) {
   const orders = await q<Omit<Order, "lines"> & { user_id: number }>(
     `select distinct on (user_id) id, user_id, is_draft, no_order_all, coalesce(amount_repiquage, 0) amount_repiquage,
             coalesce(amount_options, 0) amount_options, to_char(updated_at, 'DD/MM/YYYY HH24:MI') updated_at,
-            coalesce(cadenced_deliveries_refuse, false) cad_refuse, coalesce(cadenced_delivery_total_amount, 0) cad_total
+            coalesce(cadenced_deliveries_refuse, false) cad_refuse, coalesce(cadenced_delivery_total_amount, 0) cad_total,
+            case when contact_required_at is null then null else coalesce(contact_required, false) end contact_required,
+            to_char(contact_required_at, 'DD/MM/YYYY HH24:MI') contact_at
        from jc.order_pack where pack_id = $1 order by user_id, id desc`, [pack.id]);
   const orderIds = orders.map((o) => o.id);
   const lines = await q<Line & { order_id: number }>(
@@ -85,7 +87,7 @@ export async function loadFollowup(slug: string, packId?: number) {
        from jc.order_pack_cadenced_deliveries cds join jc.order_pack_operation opo on opo.id = cds.order_pack_operation_id
        join jc.order_pack_store s on s.id = opo.order_pack_store_id join jc.stores st on st.id = s.store_id
       where opo.order_pack_id = any($1::bigint[]) order by cds.id`, [orderIds]);
-  const has4 = cadencedOp(ops) !== null;
+  const has4 = cadencedOp(ops) !== null, has5 = ops.some((o) => o.has_contact);
 
   const rows: MemberFollowup[] = members.map((m) => {
     const o = orders.find((x) => x.user_id === m.id);
@@ -93,7 +95,7 @@ export async function loadFollowup(slug: string, packId?: number) {
     const myStores = stores.filter((s) => s.user_id === m.id);
     const myDel = deliveries.filter((d) => d.order_id === o?.id), myBill = billings.filter((b) => b.order_id === o?.id);
     const myCad = cadences.filter((c) => c.order_id === o?.id);
-    const steps = stepStatus(order, myDel, myBill, has4, myCad);
+    const steps = stepStatus(order, myDel, myBill, has4, myCad, has5);
     const mine = order?.lines.filter((l) => l.operation_id === op.id && !l.no_order) ?? [];
     return {
       user_id: m.id, civility: m.civility, name: m.name, surnames: m.surnames, code: m.code, email: m.email, phone: m.phone, mobile: m.mobile, version: m.version,

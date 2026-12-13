@@ -7,7 +7,7 @@ import { getFollowup } from "./admin-followup";
 
 export type DashPack = {
   id: number; name: string; slug: string; validity_start_date: string; validity_end_date: string; operation_category: string | null;
-  order_deadline: string | null; delivery_deadline: string | null; billing_deadline: string | null; cadenced_deliveries_deadline: string | null;
+  order_deadline: string | null; delivery_deadline: string | null; billing_deadline: string | null; cadenced_deliveries_deadline: string | null; options_deadline: string | null;
 };
 type Op = { id: number; slug: string; name: string; parent_id: number | null; is_canceled: boolean; end: string | null };
 
@@ -51,7 +51,7 @@ function projection(n: { user_id: number; qt: number }[], n1: { user_id: number;
 }
 
 const PACK_COLS = `id, name, slug, validity_start_date, validity_end_date, operation_category, order_deadline, delivery_deadline,
-  billing_deadline, cadenced_deliveries_deadline`;
+  billing_deadline, cadenced_deliveries_deadline, options_deadline`;
 
 export async function getDashboard() {
   await requireAdmin();
@@ -72,9 +72,10 @@ export async function getDashboard() {
 
 /** Bloc d'une campagne en cours : étapes (au niveau de la campagne) et chiffres par opération. */
 export async function getPackDashboard(pack: DashPack) {
-  const ops = await q<Op & { has_cadenced: boolean; engagements: number; assignments: number }>(
+  const ops = await q<Op & { has_cadenced: boolean; has_contact: boolean; engagements: number; assignments: number }>(
     `select o.id, o.slug, o.name, o.parent_id, coalesce(o.is_canceled, false) is_canceled, o.operation_validity_end_date::text "end",
             coalesce(o.has_cadenced_deliveries, false) and coalesce(c.has_cadenced_deliveries, false) has_cadenced,
+            coalesce(c.is_contact_for_options_enabled, false) has_contact,
             (select count(*) from jc.engagement e where e.operation_id = o.id)::int engagements,
             (select count(*) from jc.assignment a where a.operation_id = o.id)::int assignments
        from jc.operation_packs op join jc.operations o on o.id = op.operation_id
@@ -82,7 +83,7 @@ export async function getPackDashboard(pack: DashPack) {
       where op.pack_id = $1 order by op.is_master desc, o.id`, [pack.id]);
   const f = ops.length ? await getFollowup(ops[0].slug, pack.id) : null;
   const members = f?.members ?? [];
-  const done = (k: "s1" | "s2" | "s3" | "s4") => members.filter((m) => m.order && !m.order.is_draft && (m.order.no_order_all || m.steps[k])).length;
+  const done = (k: "s1" | "s2" | "s3" | "s4" | "s5") => members.filter((m) => m.order && !m.order.is_draft && (m.order.no_order_all || m.steps[k])).length;
   const memberIds = members.map((m) => m.user_id);
 
   const figures = await Promise.all(ops.map(async (op) => {
@@ -104,8 +105,8 @@ export async function getPackDashboard(pack: DashPack) {
   }));
 
   return {
-    ops, figures, total: members.length, has4: ops.some((o) => o.has_cadenced),
-    steps: { s1: done("s1"), s2: done("s2"), s3: done("s3"), s4: done("s4") },
+    ops, figures, total: members.length, has4: ops.some((o) => o.has_cadenced), has5: ops.some((o) => o.has_contact),
+    steps: { s1: done("s1"), s2: done("s2"), s3: done("s3"), s4: done("s4"), s5: done("s5") },
     alerts: [
       pack.operation_category === "c" && !ops.some((o) => o.engagements) &&
         "Aucun engagement configuré pour cette campagne. Merci d'importer le fichier des engagements avant de commencer la campagne.",

@@ -8,14 +8,15 @@ export const STEP_DEFS = [
   { key: "etape-2", title: "Étape 2", sub: "Lieux de livraison", done: (s: Steps) => s.s2, deadline: (p: Pack) => p.delivery_deadline },
   { key: "etape-3", title: "Étape 3", sub: "Facturation", done: (s: Steps) => s.s3, deadline: (p: Pack) => p.billing_deadline },
   { key: "etape-4", title: "Étape 4", sub: "Livraison cadencée", done: (s: Steps) => s.s4, deadline: (p: Pack) => p.cadenced_deliveries_deadline ?? p.delivery_deadline },
+  { key: "etape-5", title: "Étape 5", sub: "Options", done: (s: Steps) => s.s5, deadline: (p: Pack) => p.options_deadline ?? p.order_deadline },
   { key: "recapitulatif", title: "Récapitulatif", sub: "Synthèse de votre commande", done: (s: Steps) => s.validated, deadline: (p: Pack) => p.order_deadline },
 ] as const;
 
 /** Cartes des étapes (vertes avec coche quand elles sont terminées). */
 export function StepCards({ pack, steps, current }: { pack: Pack; steps: Steps; current?: string }) {
   return (
-    <div className={`grid grid-cols-1 gap-4 p-5 ${steps.has4 ? "md:grid-cols-5" : "md:grid-cols-4"}`}>
-      {STEP_DEFS.filter((d) => d.key !== "etape-4" || steps.has4).map((d) => {
+    <div className={`grid grid-cols-1 gap-4 p-5 ${["md:grid-cols-4", "md:grid-cols-5", "md:grid-cols-6"][+steps.has4 + +steps.has5]}`}>
+      {STEP_DEFS.filter((d) => (d.key !== "etape-4" || steps.has4) && (d.key !== "etape-5" || steps.has5)).map((d) => {
         const done = d.done(steps);
         const active = current === d.key;
         return (

@@ -29,6 +29,7 @@ npm run dev
 | `MAIL_FROM`, `SMS_SENDER` | expéditeurs |
 | `MESSAGES_MODE` | `simulation` (défaut), `test` ou `reel` |
 | `MESSAGES_TEST_EMAIL`, `MESSAGES_TEST_PHONE` | destinataires du mode `test` |
+| `OPTIONS_EMAIL_TO`, `OPTIONS_EMAIL_CC` | Service Carte Magique : avis de l'étape 5 (adresses séparées par des virgules) |
 
 **Relances** (`src/lib/relances.ts`, comme l'outil d'origine) : à chaque passage (10 h et 17 h), les relances J-15/J-10/J-5 sont préparées deux jours avant dans `jc.alert_stack`, non autorisées ; un administrateur les autorise dans Communication → Gestion des relances ; les relances autorisées du jour partent (e-mail si l'adhérent l'accepte, suppléants en copie, sinon SMS).
 

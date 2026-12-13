@@ -2,7 +2,9 @@
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { getMember } from "@/lib/member";
-import { tx } from "@/lib/jc";
+import { q, tx } from "@/lib/jc";
+import { emailList, sendMessage } from "@/lib/messaging";
+import { optionsContact } from "@/lib/mail-templates";
 import { sendOrderRecap } from "@/lib/campaign-messages";
 import {
   cadencedOp, complementaryEnabled, deliveryAmount, deliveryWeeks, getQuotes, pallets, getCompanies, getDeliveryChoices, getQuotas, getRepiquageTypes, getRepiquages, isClosed, lineAmount,
@@ -241,10 +243,15 @@ export async function saveStep3(slug: string, _: StepState, form: FormData): Pro
   return { ok: "La facturation est prise en compte.", ...afterBilling(slug, ops) };
 }
 
-/** Après la facturation : l'étape 4 si une opération propose la livraison cadencée, sinon le récapitulatif. */
-const afterBilling = (slug: string, ops: Parameters<typeof cadencedOp>[0]) => cadencedOp(ops)
-  ? { next: `/espace/campagnes/${slug}/etape-4`, nextLabel: "Passer à l'étape 4" }
+type Ops = Parameters<typeof cadencedOp>[0];
+/** Après l'étape 4 : l'étape 5 si une opération pose la question des options, sinon le récapitulatif. */
+const afterCadence = (slug: string, ops: Ops) => ops.some((o) => o.has_contact)
+  ? { next: `/espace/campagnes/${slug}/etape-5`, nextLabel: "Passer à l'étape 5" }
   : { next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" };
+/** Après la facturation : l'étape 4 si une opération propose la livraison cadencée, sinon la suite. */
+const afterBilling = (slug: string, ops: Ops) => cadencedOp(ops)
+  ? { next: `/espace/campagnes/${slug}/etape-4`, nextLabel: "Passer à l'étape 4" }
+  : afterCadence(slug, ops);
 
 // ------------------------------------------------------------------ étape 4 : livraison cadencée
 async function ctx4(slug: string) {
@@ -258,7 +265,7 @@ async function ctx4(slug: string) {
 
 /** 4a : choix des points de vente qui veulent la livraison cadencée, ou refus. */
 export async function saveStep4(slug: string, _: StepState, form: FormData): Promise<StepState> {
-  const { m, locked, order, steps, cadences, op, lines } = await ctx4(slug);
+  const { m, locked, order, steps, cadences, op, lines, ops } = await ctx4(slug);
   if (!order || !op) return { error: "Cette étape ne concerne pas votre commande." };
   if (locked(steps.s4 || cadences.length > 0)) return { error: "Vos choix de livraison cadencée sont déjà enregistrés." };
   const refuse = form.get("intent") === "refuse";
@@ -281,13 +288,13 @@ export async function saveStep4(slug: string, _: StepState, form: FormData): Pro
   await recap(m.jcUserId, slug);
   refresh();
   return refuse
-    ? { ok: "Le refus de livraison cadencée est pris en compte.", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" }
+    ? { ok: "Le refus de livraison cadencée est pris en compte.", ...afterCadence(slug, ops) }
     : { ok: "Les choix pour le devis transport sont pris en compte." };
 }
 
 /** 4b : semaines et palettes de chaque point de vente ; le total des palettes doit correspondre à la quantité commandée. */
 export async function saveStep4Plan(slug: string, _: StepState, form: FormData): Promise<StepState> {
-  const { m, locked, order, steps, cadences, op, lines, stores } = await ctx4(slug);
+  const { m, locked, order, steps, cadences, op, lines, stores, ops } = await ctx4(slug);
   if (!order || !op) return { error: "Cette étape ne concerne pas votre commande." };
   if (locked(steps.s4)) return { error: "Vos livraisons cadencées sont déjà enregistrées." };
   const active = cadences.filter((c) => c.active);
@@ -324,5 +331,31 @@ export async function saveStep4Plan(slug: string, _: StepState, form: FormData):
   });
   await recap(m.jcUserId, slug);
   refresh();
-  return { ok: "Les choix de livraisons cadencées sont pris en compte.", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" };
+  return { ok: "Les choix de livraisons cadencées sont pris en compte.", ...afterCadence(slug, ops) };
+}
+
+// ------------------------------------------------------------------ étape 5 : options Carte Magique
+/** Oui / Non : l'adhérent veut-il être contacté par le Service Carte Magique pour les options de la campagne ?
+ *  Comme l'outil d'origine, le service est prévenu à la première réponse si elle est « Oui », puis à chaque modification. */
+export async function saveStep5(slug: string, _: StepState, form: FormData): Promise<StepState> {
+  const { m, locked, pack, ops, order, steps } = await ctx(slug);
+  if (!order || !steps.s1 || order.no_order_all || !ops.some((o) => o.has_contact)) return { error: "Cette étape ne concerne pas votre commande." };
+  if (locked(order.contact_at !== null)) return { error: "Votre choix pour les options est déjà enregistré." };
+  const v = form.get("contact");
+  if (v !== "1" && v !== "0") return { error: "Veuillez indiquer si vous souhaitez être contacté." };
+  const wanted = v === "1", edit = order.contact_at !== null;
+  await q(`update jc.order_pack set contact_required = $2, contact_required_at = now(), updated_by = $3, updated_at = now() where id = $1`,
+    [order.id, wanted, m.jcUserId]);
+  const to = emailList(process.env.OPTIONS_EMAIL_TO);
+  if (to.length && (edit || wanted)) {
+    try {
+      const [u] = await q<{ civility: string | null; name: string; surnames: string | null; code: string | null }>(
+        `select c.short_label civility, u.name, u.surnames, u.adherent_code code from jc."user" u left join jc.civility c on c.id = u.civility_id where u.id = $1`, [m.jcUserId]);
+      const msg = optionsContact({ pack: pack.name, person: u, wanted, edit });
+      await sendMessage({ email: to.join(","), cc: emailList(process.env.OPTIONS_EMAIL_CC), ...msg, userId: m.jcUserId, orderId: order.id });
+    } catch (e) { console.error("Avis Service Carte Magique :", e); }
+  }
+  await recap(m.jcUserId, slug);
+  refresh();
+  return { ok: "Les options sont prises en compte.", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" };
 }

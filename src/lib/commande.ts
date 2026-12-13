@@ -6,7 +6,7 @@ import { cadencedOp, type Billing, type Cadence, type Delivery, type Operation, 
 
 // ------------------------------------------------------------------ lecture
 const PACK_COLS = `p.id, p.name, p.slug, p.description, p.description_step1, p.validity_start_date, p.validity_end_date,
-  p.order_deadline, p.delivery_deadline, p.billing_deadline, p.operation_category, p.cadenced_deliveries_deadline`;
+  p.order_deadline, p.delivery_deadline, p.billing_deadline, p.operation_category, p.cadenced_deliveries_deadline, p.options_deadline`;
 
 /** Campagnes proposées à l'adhérent (ouvertes = date du jour dans la période de validité). */
 export async function getMemberPacks(uid: number) {
@@ -37,6 +37,7 @@ export async function getOperations(packId: number) {
                         from jc.operation_price_decreasing d where d.operation_price_simple_id = ps.id), '[]') tiers,
             coalesce(c.is_primary_area, false) has_primary, coalesce(c.complementary_quantity, false) has_complementary,
             coalesce(c.is_order_not_mandatory, false) cfg_no_order, (coalesce(o.has_cadenced_deliveries, false) and coalesce(c.has_cadenced_deliveries, false)) has_cadenced,
+            coalesce(c.is_contact_for_options_enabled, false) has_contact,
             o.catalog_delivery_start_date, o.catalog_delivery_end_date,
             coalesce(o.has_repiquage, false) has_repiquage, coalesce(o.is_repiquage_from_hq, false) from_hq,
             o.repiquage_id hq_repiquage_id, r.name hq_repiquage, coalesce(o.is_order_not_mandatory, false) is_order_not_mandatory
@@ -94,7 +95,9 @@ export async function getOrder(uid: number, packId: number): Promise<Order | nul
   const [o] = await q<Omit<Order, "lines">>(
     `select id, is_draft, no_order_all, coalesce(amount_repiquage, 0) amount_repiquage, coalesce(amount_options, 0) amount_options,
             to_char(updated_at, 'DD/MM/YYYY HH24:MI') updated_at,
-            coalesce(cadenced_deliveries_refuse, false) cad_refuse, coalesce(cadenced_delivery_total_amount, 0) cad_total
+            coalesce(cadenced_deliveries_refuse, false) cad_refuse, coalesce(cadenced_delivery_total_amount, 0) cad_total,
+            case when contact_required_at is null then null else coalesce(contact_required, false) end contact_required,
+            to_char(contact_required_at, 'DD/MM/YYYY HH24:MI') contact_at
        from jc.order_pack where user_id = $1 and pack_id = $2 order by id desc limit 1`, [uid, packId]);
   if (!o) return null;
   const lines = await q<Line>(
@@ -178,14 +181,16 @@ export async function getCompanies(uid: number) {
 }
 
 /** Étapes terminées, comme l'outil d'origine : 1 = quantités validées, 2 et 3 = choix enregistrés,
- *  4 = livraison cadencée refusée ou devis validé (seulement si une opération la propose). */
-export function stepStatus(order: Order | null, deliveries: Delivery[], billings: Billing[], has4 = false, cadences: Cadence[] = []): Steps {
-  if (!order) return { s1: false, s2: false, s3: false, s4: false, has4, validated: false };
+ *  4 = livraison cadencée refusée ou devis validé (seulement si une opération la propose),
+ *  5 = réponse à la question « être contacté pour les options » (seulement si une opération la pose). */
+export function stepStatus(order: Order | null, deliveries: Delivery[], billings: Billing[], has4 = false, cadences: Cadence[] = [], has5 = false): Steps {
+  if (!order) return { s1: false, s2: false, s3: false, s4: false, has4, s5: false, has5, validated: false };
   const s1 = !order.is_draft;
   const s2 = s1 && (order.no_order_all || deliveries.length > 0);
   const s3 = s1 && (order.no_order_all || billings.length > 0);
   const s4 = s1 && (!has4 || order.no_order_all || order.cad_refuse || cadences.some((c) => c.rows.length > 0));
-  return { s1, s2, s3, s4, has4, validated: s1 && s2 && s3 && s4 };
+  const s5 = s1 && (!has5 || order.no_order_all || order.contact_at !== null);
+  return { s1, s2, s3, s4, has4, s5, has5, validated: s1 && s2 && s3 && s4 && s5 };
 }
 
 /** Montant par défaut de chaque société : somme des montants de ses magasins dans la commande. */
@@ -205,8 +210,8 @@ export async function loadOrderContext(uid: number, slug: string) {
   const [ops, stores, order] = await Promise.all([getOperations(pack.id), getStores(uid), getOrder(uid, pack.id)]);
   const [deliveries, billings, cadences] = order
     ? await Promise.all([getDeliveries(order.id), getBillings(order.id), getCadences(order.id)]) : [[], [], []];
-  const has4 = cadencedOp(ops) !== null;
-  return { pack, ops, stores, order, deliveries, billings, cadences, steps: stepStatus(order, deliveries, billings, has4, cadences) };
+  const has4 = cadencedOp(ops) !== null, has5 = ops.some((o) => o.has_contact);
+  return { pack, ops, stores, order, deliveries, billings, cadences, steps: stepStatus(order, deliveries, billings, has4, cadences, has5) };
 }
 
 // ------------------------------------------------------------------ informations adhérent

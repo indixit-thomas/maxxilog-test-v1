@@ -13,7 +13,7 @@ const INTS = [
   ["nb_by_package", "Colisage"], ["nb_by_pallet", "Nombre par palette"], ["min_by_order", "Minimum de commande"], ["min_by_repiquage", "Minimum par repiquage"],
 ] as const;
 const DECS = [["weight", "Poids"], ["recycling_fee", "Taxe recyclage"], ["price_store", "Prix magasin"], ["price_primary", "Prix zone primaire"], ["price_complementary", "Prix zone complémentaire"]] as const;
-const FLAGS = ["has_repiquage", "is_repiquage_from_hq", "is_primary_area", "complementary_quantity", "is_order_not_mandatory", "has_cadenced_deliveries"] as const;
+const FLAGS = ["has_repiquage", "is_repiquage_from_hq", "is_primary_area", "complementary_quantity", "is_order_not_mandatory", "has_cadenced_deliveries", "is_contact_for_options_enabled"] as const;
 
 /** Création d'une opération dans une campagne (packId) ou modification (opId). */
 export async function saveOperation(opId: number | null, packId: number | null, _: OpFormState, form: FormData): Promise<OpFormState> {
@@ -60,9 +60,9 @@ export async function saveOperation(opId: number | null, packId: number | null, 
         `update jc.operations set name = $2, slug = $3, description = $4, nb_pages = $5, format_width = $6, format_length = $7, format_thickness = $8,
            weight = $9, nb_by_package = $10, nb_by_pallet = $11, min_by_order = $12, min_by_repiquage = $13, recycling_fee = $14,
            operation_validity_start_date = $15, operation_validity_end_date = $16, distributor_delivery_date = $17, has_repiquage = $18,
-           is_repiquage_from_hq = $19, is_primary_area = $20, is_order_not_mandatory = $21, has_cadenced_deliveries = $22,
+           is_repiquage_from_hq = $19, is_primary_area = $20, is_order_not_mandatory = $21, has_cadenced_deliveries = $22, is_contact_for_options_enabled = $26,
            order_deadline = coalesce($23, order_deadline), delivery_deadline = coalesce($24, delivery_deadline), billing_deadline = coalesce($25, billing_deadline),
-           updated_at = now() where id = $1`, [oid, ...opParams]);
+           updated_at = now() where id = $1`, [oid, ...opParams, f.is_contact_for_options_enabled]);
     } else {
       const r = await c.query(
         `insert into jc.operations (name, slug, description, nb_pages, format_width, format_length, format_thickness, weight, nb_by_package, nb_by_pallet,
@@ -71,7 +71,7 @@ export async function saveOperation(opId: number | null, packId: number | null, 
            billing_deadline, is_degressive_price, rounded_by, is_canceled, is_sender_log_purged, has_auto_relance, is_alert_stack_purged, is_in_pack,
            is_contact_for_options_enabled, created_at, updated_at)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24,
-                 false, 'sup', false, false, false, false, true, false, now(), now()) returning id`, opParams);
+                 false, 'sup', false, false, false, false, true, $25, now(), now()) returning id`, [...opParams, f.is_contact_for_options_enabled]);
       oid = Number(r.rows[0].id);
       if (pack) {
         const first = (await c.query(`select count(*) from jc.operation_packs where pack_id = $1`, [pack.id])).rows[0].count === "0";
@@ -90,18 +90,18 @@ export async function saveOperation(opId: number | null, packId: number | null, 
     // Règles de commande
     const type = (pack?.operation_category ?? "c").toLowerCase();
     const mode = type === "d" ? "AFFECTATION" : type === "c" ? "ENGAGEMENT" : "0";
-    const cfg = [f.is_primary_area, n.min_by_order! > 0, f.has_repiquage, f.is_repiquage_from_hq, f.has_cadenced_deliveries, f.is_order_not_mandatory, f.complementary_quantity];
+    const cfg = [f.is_primary_area, n.min_by_order! > 0, f.has_repiquage, f.is_repiquage_from_hq, f.has_cadenced_deliveries, f.is_order_not_mandatory, f.complementary_quantity, f.is_contact_for_options_enabled];
     const exists = await c.query(`select id from jc.operation_category_config where operation_id = $1`, [oid]);
     if (exists.rowCount)
       await c.query(
         `update jc.operation_category_config set is_primary_area = $2, min_quantity = $3, has_repiquage = $4, is_repiquage_from_hq = $5,
-           has_cadenced_deliveries = $6, is_order_not_mandatory = $7, complementary_quantity = $8 where id = $1`, [exists.rows[0].id, ...cfg]);
+           has_cadenced_deliveries = $6, is_order_not_mandatory = $7, complementary_quantity = $8, is_contact_for_options_enabled = $9 where id = $1`, [exists.rows[0].id, ...cfg]);
     else
       await c.query(
         `insert into jc.operation_category_config (operation_id, is_primary_area, min_quantity, has_repiquage, is_repiquage_from_hq, has_cadenced_deliveries,
            is_order_not_mandatory, complementary_quantity, global_quantity, store_quantity, distribution_quantity, primary_area_quantity,
            invoice_primary_area_quantity, is_contact_for_options_enabled, is_engagement, is_affected, name, invoice_store_prices, invoice_distribution_prices)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10, $2, $2, false, $11, $12, $13, $14, '["FIXE"]')`,
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $10, $10, $11, $2, $2, $9, $12, $13, $14, $15, '["FIXE"]')`,
         [oid, ...cfg, mode, type === "d" ? "none" : mode, type === "c", type === "d", type.toUpperCase(), type === "d" ? '["FREE"]' : '["FIXE"]']);
     return oid;
   });

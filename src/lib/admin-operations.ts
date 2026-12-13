@@ -9,7 +9,7 @@ export type OpForm = {
   nb_by_package: number; nb_by_pallet: number; min_by_order: number; min_by_repiquage: number; recycling_fee: number | null;
   price_store: number; price_primary: number; price_complementary: number;
   has_repiquage: boolean; is_repiquage_from_hq: boolean; is_primary_area: boolean; complementary_quantity: boolean;
-  is_order_not_mandatory: boolean; has_cadenced_deliveries: boolean;
+  is_order_not_mandatory: boolean; has_cadenced_deliveries: boolean; is_contact_for_options_enabled: boolean;
 };
 
 export async function getOperationForm(id: number): Promise<OpForm | null> {
@@ -22,7 +22,8 @@ export async function getOperationForm(id: number): Promise<OpForm | null> {
             coalesce(c.has_repiquage, o.has_repiquage, true) has_repiquage, coalesce(c.is_repiquage_from_hq, o.is_repiquage_from_hq) is_repiquage_from_hq,
             coalesce(c.is_primary_area, o.is_primary_area) is_primary_area, coalesce(c.complementary_quantity, false) complementary_quantity,
             coalesce(c.is_order_not_mandatory, o.is_order_not_mandatory) is_order_not_mandatory,
-            coalesce(c.has_cadenced_deliveries, o.has_cadenced_deliveries) has_cadenced_deliveries
+            coalesce(c.has_cadenced_deliveries, o.has_cadenced_deliveries) has_cadenced_deliveries,
+            coalesce(c.is_contact_for_options_enabled, o.is_contact_for_options_enabled, false) is_contact_for_options_enabled
        from jc.operations o left join jc.operation_price_simple ps on ps.operation_id = o.id and ps.pack_number = 0
        left join jc.operation_category_config c on c.operation_id = o.id where o.id = $1`, [id]);
   return o ?? null;
