@@ -57,9 +57,11 @@ async function brevo(path: string, body: object) {
   if (!r.ok) throw new Error(`Brevo ${r.status} : ${(await r.text()).slice(0, 200)}`);
 }
 
-const providerEmail = (to: string[], cc: string[], subject: string, html: string) =>
+export type Attachment = { name: string; content: Buffer };
+const providerEmail = (to: string[], cc: string[], subject: string, html: string, files: Attachment[] = []) =>
   brevo("smtp/email", { sender: parseFrom(messagingConfig().from), to: to.map((email) => ({ email })),
-    ...(cc.length ? { cc: cc.map((email) => ({ email })) } : {}), subject, htmlContent: html });
+    ...(cc.length ? { cc: cc.map((email) => ({ email })) } : {}), subject, htmlContent: html,
+    ...(files.length ? { attachment: files.map((f) => ({ name: f.name, content: f.content.toString("base64") })) } : {}) });
 
 /** « a@x.fr, b@y.fr » ou ["a@x.fr"] → liste d'adresses valides. */
 export function emailList(v: string | null | undefined) {
@@ -76,6 +78,8 @@ export type Outgoing = {
   phone?: string | null;
   subject: string;
   html?: string;
+  /** pièces jointes de l'e-mail (ex. récapitulatif PDF) */
+  attachments?: Attachment[];
   sms?: string;
   userId?: number | null;
   operationId?: number | null;
@@ -106,7 +110,7 @@ export async function sendMessage(m: Outgoing): Promise<SendResult> {
   if (toEmail && m.html) {
     if (cfg.mode === "simulation") res.email = "simule";
     else {
-      try { await providerEmail(cfg.mode === "test" ? [toEmail] : realTo, cfg.mode === "test" ? [] : realCc, subject, m.html); res.email = "envoye"; }
+      try { await providerEmail(cfg.mode === "test" ? [toEmail] : realTo, cfg.mode === "test" ? [] : realCc, subject, m.html, m.attachments); res.email = "envoye"; }
       catch (e) { res.email = "erreur"; errors.push(String((e as Error).message)); }
     }
   } else if (realEmail && cfg.mode === "test") { res.email = "erreur"; errors.push("MESSAGES_TEST_EMAIL n'est pas renseignée"); }
@@ -125,6 +129,7 @@ export async function sendMessage(m: Outgoing): Promise<SendResult> {
     ...(m.html && res.email !== "ignore" ? { email: m.html } : {}),
     ...(m.sms && res.sms !== "ignore" ? { sms: m.sms } : {}),
     mode: cfg.mode, canaux: { email: res.email, sms: res.sms }, ...(realCc.length && res.email !== "ignore" ? { copie: realCc.join(", ") } : {}),
+    ...(m.attachments?.length && res.email !== "ignore" ? { pieces_jointes: m.attachments.map((f) => f.name) } : {}),
     ...(cfg.mode === "test" ? { redirige_vers: [toEmail, toPhone].filter(Boolean).join(", ") } : {}),
     ...(res.error ? { erreur: res.error } : {}),
   });

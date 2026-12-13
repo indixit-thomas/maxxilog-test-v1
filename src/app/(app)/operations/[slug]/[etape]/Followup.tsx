@@ -1,9 +1,9 @@
 "use client";
 import { useMemo, useState, useTransition } from "react";
-import { FaEnvelope, FaMobileAlt, FaPhoneAlt, FaPencilAlt, FaChartBar, FaFilePdf } from "react-icons/fa";
+import { FaEnvelope, FaMobileAlt, FaPhoneAlt, FaPencilAlt, FaChartBar, FaFilePdf, FaPaperPlane } from "react-icons/fa";
 import { DataTable } from "@/components/DataTable";
 import { startActAs } from "@/app/espace/actions";
-import { applyGroupAction } from "./actions";
+import { applyGroupAction, sendRecapMail } from "./actions";
 
 export type Row = {
   user_id: number; adherent: string; stores: string; email: string | null; phone: string | null; mobile: string | null; pack_slug: string;
@@ -153,8 +153,20 @@ export function Step6({ rows }: { rows: Row[] }) {
         cells: [r.adherent, r.stores, badge(r.s1), badge(r.s2), badge(r.s3),
           r.done ? <span key="a" className="flex justify-center gap-4 text-[20px]">
             <ActAs uid={r.user_id} next={`/espace/campagnes/${r.pack_slug}/recapitulatif`} title="Voir le récapitulatif"><FaChartBar /></ActAs>
-            <a href={`/impression/${r.pack_slug}/${r.user_id}`} target="_blank" title="Récapitulatif imprimable (PDF)" className="text-brand hover:opacity-70"><FaFilePdf /></a>
+            <a href={`/api/recapitulatif/${r.pack_slug}/${r.user_id}`} target="_blank" title="Récapitulatif PDF" className="text-brand hover:opacity-70"><FaFilePdf /></a>
+            <SendRecap slug={r.pack_slug} uid={r.user_id} />
           </span> : ""],
       }))} />
+  );
+}
+
+/** Envoi de l'e-mail récapitulatif (PDF joint) à l'adhérent. */
+function SendRecap({ slug, uid }: { slug: string; uid: number }) {
+  const [pending, start] = useTransition();
+  return (
+    <button type="button" title="Envoyer le récapitulatif PDF par e-mail" className="text-brand hover:opacity-70 disabled:opacity-40" disabled={pending}
+      onClick={() => { if (confirm("Envoyer le récapitulatif (PDF joint) à cet adhérent ?")) start(async () => alert(await sendRecapMail(slug, uid))); }}>
+      <FaPaperPlane />
+    </button>
   );
 }

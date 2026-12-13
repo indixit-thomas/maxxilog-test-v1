@@ -2,7 +2,8 @@ import "server-only";
 import { q } from "./jc";
 import { loadFollowup, type MemberFollowup } from "./admin-followup";
 import { getOperations, loadOrderContext } from "./commande";
-import { sendMessage, type SendResult } from "./messaging";
+import { sendMessage, type Attachment, type SendResult } from "./messaging";
+import { buildRecapPdf } from "./recap-pdf";
 import { memberLoginLink } from "./tokens";
 import * as T from "./mail-templates";
 
@@ -84,6 +85,12 @@ export async function sendOrderRecap(jcUserId: number, packSlug: string) {
   const msg = T.orderRecap({ person: { civility: u.civility, name: u.name, surnames: u.surnames }, pack: c.pack.name, ops: c.ops.map((o) => o.name),
     lines, total: c.order.amount_repiquage + c.order.amount_options, link });
   const contact = { contact: { email: u.c_email, sms: u.c_sms } };
-  return sendMessage({ ...recipients(contact, autoChannel(contact)), cc: u.substitute ? [u.substitute] : [], ...msg,
+  // Comme l'outil d'origine, le récapitulatif PDF est joint à l'e-mail ; s'il ne peut pas être produit, l'e-mail part sans.
+  let attachments: Attachment[] = [];
+  try {
+    const pdf = await buildRecapPdf(jcUserId, packSlug);
+    if (pdf) attachments = [{ name: pdf.filename, content: pdf.buffer }];
+  } catch (e) { console.error("Récapitulatif PDF :", e); }
+  return sendMessage({ ...recipients(contact, autoChannel(contact)), cc: u.substitute ? [u.substitute] : [], ...msg, attachments,
     userId: jcUserId, orderId: c.order.id, operationId: c.ops[0]?.id });
 }

@@ -1,5 +1,5 @@
 "use server";
-import { getPackRow, packMembers, sendAnnouncement } from "@/lib/campaign-messages";
+import { getPackRow, packMembers, sendAnnouncement, sendOrderRecap } from "@/lib/campaign-messages";
 import { COM_LABEL, TOPIC, firstLateType, queue } from "@/lib/relances";
 import { today } from "@/lib/jc";
 import { summarize } from "@/lib/messaging";
@@ -49,4 +49,14 @@ export async function applyGroupAction(packId: number, userIds: number[], action
   } else throw new Error("Action inconnue");
   refresh();
   return action === "refus" ? `${ids.length} adhérent(s) passé(s) en « Refus ».` : `${ids.length} commande(s) rouverte(s).`;
+}
+
+/** Renvoie à l'adhérent l'e-mail « Récapitulatif Campagne » avec le PDF joint (bouton de l'étape 6, comme l'outil d'origine). */
+export async function sendRecapMail(packSlug: string, userId: number): Promise<string> {
+  await requireAdmin();
+  if (!Number.isInteger(userId)) return "Adhérent inconnu.";
+  const r = await sendOrderRecap(userId, packSlug);
+  if (!r) return "Pas de récapitulatif à envoyer : la commande n'est pas terminée.";
+  if (r.email === "ignore" && r.sms === "ignore") return "Aucun envoi : l'adhérent n'accepte ni les e-mails ni les SMS.";
+  return r.error ? `Échec de l'envoi : ${r.error}` : `Récapitulatif envoyé (${summarize([r])}).`;
 }

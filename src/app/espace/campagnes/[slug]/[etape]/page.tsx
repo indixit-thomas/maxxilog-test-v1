@@ -59,7 +59,7 @@ async function Step({ slug, etape }: { slug: string; etape: string }) {
   } else {
     const [points, companies] = await Promise.all([getPoints(storeIds), getCompanies(m.jcUserId)]);
     body = <Recap ops={ops} stores={stores} order={order} deliveries={deliveries} billings={billings} cadences={cadences}
-      points={[...points.own, ...points.distributors]} companies={companies} printHref={`/impression/${slug}/${m.jcUserId}`} />;
+      points={[...points.own, ...points.distributors]} companies={companies} printHref={`/impression/${slug}/${m.jcUserId}`} pdfHref={`/api/recapitulatif/${slug}/${m.jcUserId}`} />;
   }
 
   return (

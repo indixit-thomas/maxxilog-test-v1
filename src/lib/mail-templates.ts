@@ -63,7 +63,7 @@ export function orderRecap(a: { person: Person; pack: string; ops: string[]; lin
 <p>Vous venez de terminer votre saisie de commande pour la prochaine Campagne <strong>${esc(a.pack)}</strong> et nous vous en remercions.</p>
 <p>Pour rappel cette Campagne est composée des opérations suivantes :</p>
 ${opsList(a.ops)}
-<p>Vous trouverez ci-dessous le récapitulatif de vos commandes ainsi que le budget qui s'y rapporte.</p>
+<p>Vous trouverez ci-dessous le récapitulatif de vos commandes ainsi que le budget qui s'y rapporte. Le récapitulatif complet est également joint à cet e-mail au format PDF.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;margin:16px 0">
 <tr style="background:#eef2f9"><th style="padding:6px;text-align:left">Opération / magasin</th><th style="padding:6px;text-align:right">Quantité</th><th style="padding:6px;text-align:right">Montant HT</th></tr>
 ${rows}

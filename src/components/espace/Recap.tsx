@@ -4,8 +4,8 @@ import type { Billing, Cadence, Delivery, Line, Operation, Order, Store } from "
 const eur = (n: number) => n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/ | /g, " ") + " €";
 const TYPES: Record<number, string> = { 1: "Magasin", 2: "Zone primaire", 3: "Zone complémentaire" };
 
-export function Recap({ ops, stores, order, deliveries, billings, points, companies, printHref, cadences = [] }: {
-  printHref?: string; cadences?: Cadence[]; ops: Operation[]; stores: Store[]; order: Order; deliveries: Delivery[];
+export function Recap({ ops, stores, order, deliveries, billings, points, companies, printHref, pdfHref, cadences = [] }: {
+  printHref?: string; pdfHref?: string; cadences?: Cadence[]; ops: Operation[]; stores: Store[]; order: Order; deliveries: Delivery[];
   billings: Billing[]; points: { id: number; name: string }[]; companies: { id: number; name: string }[];
 }) {
   const active = (l: Line) => !l.no_order && l.qs + l.qp + l.qo > 0;
@@ -91,7 +91,12 @@ export function Recap({ ops, stores, order, deliveries, billings, points, compan
         </div>
       </div>
       <div className="mt-6 text-right">
-        {printHref && <p className="mb-3 print:hidden"><a href={printHref} target="_blank" className="text-[14px] text-brand underline">Version imprimable / PDF</a></p>}
+        {(printHref || pdfHref) && (
+          <p className="mb-3 flex justify-end gap-6 print:hidden">
+            {pdfHref && <a href={pdfHref} target="_blank" className="text-[14px] text-brand underline">Télécharger le récapitulatif (PDF)</a>}
+            {printHref && <a href={printHref} target="_blank" className="text-[14px] text-brand underline">Version imprimable</a>}
+          </p>
+        )}
         {!order.is_draft && <p className="font-semibold text-teal">Commande prise en compte{order.updated_at ? ` (dernière modification le ${order.updated_at})` : ""}.</p>}
       </div>
     </div>
