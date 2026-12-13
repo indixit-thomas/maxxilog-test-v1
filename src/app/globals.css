@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @layer orig; /* feuilles de style d'origine (src/styles/orig.css), prioritaires sur Tailwind */
+/* La classe Bootstrap « collapse » ne doit pas devenir l'utilitaire Tailwind visibility:collapse (bloc ouvert mais vide). */
+@source not inline("collapse");
 
 @theme inline {
   --font-sans: var(--font-montserrat);
