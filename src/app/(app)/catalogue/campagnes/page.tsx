@@ -4,6 +4,7 @@ import { fmtDate } from "@/components/ui";
 import { DataTable } from "@/components/DataTable";
 import { Flash } from "@/components/orig/Flash";
 import { listAdminPacks, listClosedLegacyOps } from "@/lib/admin-packs";
+import { DeletePack } from "./DeletePack";
 
 const exp = (slug: string, etape: number) => `/api/export/${encodeURIComponent(slug)}?etape=${etape}`;
 
@@ -38,6 +39,7 @@ async function Tables() {
                 <span key="a" style={{ whiteSpace: "nowrap" }}>
                   <Link className="edit" href={`/catalogue/campagnes/${p.id}`} title="Modifier la campagne"><i className="fa fa-fw fa-pencil text-warn text-lg" /></Link>
                   <Link className="edit" href={`/catalogue/campagnes/${p.id}/operations`} title="Opérations de la campagne"><i className="fa fa-fw fa-list text-warn text-lg" /></Link>
+                  {p.orders === 0 && <DeletePack id={p.id} />}
                 </span>],
             }))} />
         </div>

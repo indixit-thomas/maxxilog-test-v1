@@ -69,3 +69,20 @@ export async function savePack(id: number | null, _: PackFormState, form: FormDa
   }
   redirect(`/catalogue/campagnes/${packId}/operations${id ? "" : "?nouvelle=1"}`);
 }
+
+/** Suppression d'une campagne (pack_admin_delete de l'original) : seulement si aucune commande n'existe.
+ *  Les opérations ne sont pas supprimées, seulement détachées ; les relances et liens de la campagne le sont. */
+export async function deletePack(id: number): Promise<{ error?: string }> {
+  await requireAdmin();
+  const [{ n }] = await q<{ n: number }>(`select count(*)::int n from jc.order_pack where pack_id = $1`, [id]);
+  if (n > 0) return { error: "Suppression impossible car au moins une commande est présente." };
+  await tx(async (c) => {
+    await c.query(`delete from jc.statistics where statistics_pack_id in (select id from jc.statistics_pack where pack_id = $1)`, [id]);
+    for (const t of ["statistics_pack", "alert_stack", "operation_packs", "survey", "discount", "pack_document", "pack_user"])
+      await c.query(`delete from jc.${t} where pack_id = $1`, [id]);
+    await c.query(`delete from jc.pack where id = $1`, [id]);
+  });
+  const { refresh } = await import("next/cache");
+  refresh();
+  return {};
+}
