@@ -1,12 +1,14 @@
 "use server";
-import { getPackRow, lateMembers, packMembers, sendAnnouncement, sendStepReminder, type Step } from "@/lib/campaign-messages";
+import { getPackRow, packMembers, sendAnnouncement } from "@/lib/campaign-messages";
+import { COM_LABEL, TOPIC, firstLateType, queue } from "@/lib/relances";
+import { today } from "@/lib/jc";
 import { summarize } from "@/lib/messaging";
 import { refresh } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { q } from "@/lib/jc";
 
 /** Actions groupées de l'étape 1 sur les commandes des adhérents d'une campagne. */
-export async function applyGroupAction(packId: number, userIds: number[], action: string): Promise<string | undefined> {
+export async function applyGroupAction(packId: number, userIds: number[], action: string, text = ""): Promise<string | undefined> {
   await requireAdmin();
   const ids = userIds.filter(Number.isInteger);
   if (!Number.isInteger(packId) || !ids.length) return;
@@ -15,12 +17,26 @@ export async function applyGroupAction(packId: number, userIds: number[], action
     if (!pack) return "Campagne introuvable.";
     const members = (await packMembers(packId)).filter((m) => ids.includes(m.user_id));
     if (action === "annonce") return `Annonce de la campagne : ${summarize(await sendAnnouncement(packId, ids))}`;
-    const step = action.slice(8) as Step;
-    if (!["commande", "livraison", "facturation"].includes(step)) throw new Error("Action inconnue");
-    const late = lateMembers(members, step);
-    const skipped = members.length - late.length;
-    const res = await sendStepReminder(pack, step, late);
-    return `Relance ${step} : ${summarize(res)}${skipped ? ` · ${skipped} adhérent${skipped > 1 ? "s" : ""} ignoré${skipped > 1 ? "s" : ""} (étape déjà faite ou refus)` : ""}`;
+    // Relance manuelle (comme l'original) : ajoutée à la file, à autoriser dans Communication → Gestion des relances
+    const com = Number(action.slice(8));
+    if (![1, 2, 3].includes(com)) throw new Error("Action inconnue");
+    if (text.length > 500) return "Le texte complémentaire est trop long (500 caractères maximum).";
+    const day = today();
+    const deadlines: Record<number, string | null> = { 17: pack.order_deadline, 18: pack.delivery_deadline, 19: pack.billing_deadline, 20: pack.cadenced_deliveries_deadline };
+    const lines: string[] = [];
+    let skipped = 0;
+    for (const m of members) {
+      const type = firstLateType(m);
+      if (!type) { skipped++; continue; }
+      const dl = deadlines[type];
+      const nbDays = dl ? Math.max(Math.round((Date.parse(dl) - Date.parse(day)) / 86400000), 0) : 0;
+      const n = await queue({ packId, type, nbDays, date: day, allowed: false, text, users: [{ id: m.user_id, com }] });
+      if (n) lines.push(`Relance ajoutée pour ${[m.civility, m.name, m.surnames].filter(Boolean).join(" ")} au sujet de la ${TOPIC[type]}.`);
+      else skipped++;
+    }
+    refresh();
+    return [...lines, lines.length ? `${COM_LABEL[com]} : à autoriser dans Communication → Gestion des relances.` : "",
+      skipped ? `${skipped} adhérent${skipped > 1 ? "s" : ""} ignoré${skipped > 1 ? "s" : ""} (commande terminée, refus, ou relance déjà en attente).` : ""].filter(Boolean).join("\n");
   }
   if (action === "refus") {
     // « Pas de commande » sur toute la campagne : on crée la commande si l'adhérent n'en a pas encore.

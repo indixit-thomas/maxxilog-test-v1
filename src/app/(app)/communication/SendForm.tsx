@@ -3,12 +3,13 @@ import { useActionState, useState } from "react";
 import { RichText } from "@/components/RichText";
 import { sendBulk } from "@/lib/communication-actions";
 
-export type PackChoice = { id: number; name: string; open: boolean; counts: Record<"tous" | "commande" | "livraison" | "facturation", number> };
+export type PackChoice = { id: number; name: string; open: boolean; counts: Record<"tous" | "17" | "18" | "19" | "20", number> };
 const CIBLES = [
   { v: "tous", l: "Tous les adhérents de la campagne" },
-  { v: "commande", l: "Adhérents n'ayant pas encore commandé" },
-  { v: "livraison", l: "Adhérents n'ayant pas défini leurs livraisons" },
-  { v: "facturation", l: "Adhérents n'ayant pas défini leur facturation" },
+  { v: "17", l: "Adhérents n'ayant pas encore commandé" },
+  { v: "18", l: "Adhérents n'ayant pas défini leurs livraisons" },
+  { v: "19", l: "Adhérents n'ayant pas défini leur facturation" },
+  { v: "20", l: "Adhérents n'ayant pas validé leur devis transport" },
 ] as const;
 
 export function SendForm({ packs }: { packs: PackChoice[] }) {
@@ -43,7 +44,7 @@ export function SendForm({ packs }: { packs: PackChoice[] }) {
       </div>
       {type === "relance" && cible === "tous" && <p className="text-amber-700">Pour une relance, choisissez des destinataires « n&apos;ayant pas… ».</p>}
       {type !== "libre" ? (
-        <p className="text-gray-600">Le modèle repris de la plateforme d&apos;origine est utilisé, avec un lien de connexion directe personnel pour chaque adhérent. Un SMS court est aussi envoyé aux adhérents qui acceptent les SMS.</p>
+        <p className="text-gray-600">Le modèle repris de la plateforme d&apos;origine est utilisé, avec un lien de connexion directe personnel pour chaque adhérent. Comme dans l&apos;outil d&apos;origine, l&apos;e-mail est envoyé aux adhérents qui l&apos;acceptent, et le SMS seulement à ceux qui n&apos;acceptent que les SMS.</p>
       ) : (
         <div className="space-y-4">
           <label className="block">Objet<input name="objet" className="input mt-1 w-full" required maxLength={200} /></label>

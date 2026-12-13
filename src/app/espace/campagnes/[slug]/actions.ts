@@ -2,12 +2,17 @@
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { getMember } from "@/lib/member";
-import { q, tx } from "@/lib/jc";
-import { sendOrderConfirmation } from "@/lib/campaign-messages";
+import { tx } from "@/lib/jc";
+import { sendOrderRecap } from "@/lib/campaign-messages";
 import {
   cadencedOp, complementaryEnabled, deliveryAmount, deliveryWeeks, getQuotes, pallets, getCompanies, getDeliveryChoices, getQuotas, getRepiquageTypes, getRepiquages, isClosed, lineAmount,
   loadOrderContext, noOrderVisible, roundPack,
 } from "@/lib/commande";
+
+/** E-mail « Récapitulatif Campagne » quand la commande vient d'être terminée : un échec d'envoi ne bloque jamais la commande. */
+async function recap(uid: number, slug: string) {
+  try { await sendOrderRecap(uid, slug); } catch (e) { console.error("Récapitulatif de commande :", e); }
+}
 
 export type StepState = { error?: string; errors?: string[]; ok?: string; next?: string; nextLabel?: string } | undefined;
 
@@ -115,11 +120,7 @@ export async function saveStep1(slug: string, _: StepState, form: FormData): Pro
   });
 
   if (draft) { refresh(); return { ok: "La commande est sauvegardée mais non validée." }; }
-  // E-mail (et SMS) de confirmation : un échec d'envoi ne doit jamais bloquer la commande
-  try {
-    const [prev] = await q(`select 1 from jc.sender_log where orders_id = $1 and subject like '%Confirmation de%commande%' and succes limit 1`, [order?.id ?? 0]);
-    await sendOrderConfirmation(uid, slug, !!prev);
-  } catch (e) { console.error("Confirmation de commande :", e); }
+  await recap(m.jcUserId, slug);
   refresh();
   return noOrderAll
     ? { ok: "La commande est prise en compte.", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" }
@@ -208,6 +209,7 @@ export async function saveStep2(slug: string, _: StepState, form: FormData): Pro
     }
     await c.query(`update jc.order_pack set updated_by = $2, updated_at = now() where id = $1`, [order.id, m.jcUserId]);
   });
+  await recap(m.jcUserId, slug);
   refresh();
   return companies.length === 1
     ? { ok: "Les choix de livraison et de distribution sont pris en compte. La facturation est prise en compte.", ...afterBilling(slug, ops) }
@@ -234,6 +236,7 @@ export async function saveStep3(slug: string, _: StepState, form: FormData): Pro
          values ($1, $2, $3, $4, $4, now(), now())`, [order.id, r.company, r.cents / 100, m.jcUserId]);
     await c.query(`update jc.order_pack set updated_by = $2, updated_at = now() where id = $1`, [order.id, m.jcUserId]);
   });
+  await recap(m.jcUserId, slug);
   refresh();
   return { ok: "La facturation est prise en compte.", ...afterBilling(slug, ops) };
 }
@@ -275,6 +278,7 @@ export async function saveStep4(slug: string, _: StepState, form: FormData): Pro
       `update jc.order_pack set cadenced_deliveries_refuse = $2, cadenced_delivery_total_amount = 0, updated_by = $3, updated_at = now() where id = $1`,
       [order.id, refuse, m.jcUserId]);
   });
+  await recap(m.jcUserId, slug);
   refresh();
   return refuse
     ? { ok: "Le refus de livraison cadencée est pris en compte.", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" }
@@ -318,6 +322,7 @@ export async function saveStep4Plan(slug: string, _: StepState, form: FormData):
     }
     await c.query(`update jc.order_pack set cadenced_delivery_total_amount = $2, updated_by = $3, updated_at = now() where id = $1`, [order.id, total, m.jcUserId]);
   });
+  await recap(m.jcUserId, slug);
   refresh();
   return { ok: "Les choix de livraisons cadencées sont pris en compte.", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" };
 }

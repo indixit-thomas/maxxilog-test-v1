@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { runDailyReminders } from "@/lib/campaign-messages";
+import { runDailyReminders } from "@/lib/relances";
 import { summarize } from "@/lib/messaging";
 
 // Relances automatiques quotidiennes, déclenchées par Vercel Schedules (voir vercel.json).

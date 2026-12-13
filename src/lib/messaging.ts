@@ -57,14 +57,22 @@ async function brevo(path: string, body: object) {
   if (!r.ok) throw new Error(`Brevo ${r.status} : ${(await r.text()).slice(0, 200)}`);
 }
 
-const providerEmail = (to: string, subject: string, html: string) =>
-  brevo("smtp/email", { sender: parseFrom(messagingConfig().from), to: [{ email: to }], subject, htmlContent: html });
+const providerEmail = (to: string[], cc: string[], subject: string, html: string) =>
+  brevo("smtp/email", { sender: parseFrom(messagingConfig().from), to: to.map((email) => ({ email })),
+    ...(cc.length ? { cc: cc.map((email) => ({ email })) } : {}), subject, htmlContent: html });
+
+/** « a@x.fr, b@y.fr » ou ["a@x.fr"] → liste d'adresses valides. */
+export function emailList(v: string | null | undefined) {
+  return [...new Set(String(v ?? "").replace(/[[\]"]/g, " ").split(/[\s,;]+/).map((x) => x.trim()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)))];
+}
 
 const providerSms = (to: string, content: string) =>
   brevo("transactionalSMS/sms", { sender: messagingConfig().smsSender, recipient: to, content, type: "transactional" });
 
 export type Outgoing = {
   email?: string | null;
+  /** copies (suppléants) */
+  cc?: string[];
   phone?: string | null;
   subject: string;
   html?: string;
@@ -86,7 +94,9 @@ export async function sendMessage(m: Outgoing): Promise<SendResult> {
     if (!ins.length) return res;
   }
   const errors: string[] = [];
-  const realEmail = m.html ? (m.email?.trim() || null) : null;
+  const realTo = m.html ? emailList(m.email) : [];
+  const realEmail = realTo.join(", ") || null;
+  const realCc = realTo.length ? emailList((m.cc ?? []).join(",")).filter((x) => !realTo.includes(x)) : [];
   const realPhone = m.sms ? normalizePhone(m.phone) : null;
   const toEmail = cfg.mode === "test" ? (realEmail ? cfg.testEmail : null) : realEmail;
   const testPhone = normalizePhone(cfg.testPhone);
@@ -96,7 +106,7 @@ export async function sendMessage(m: Outgoing): Promise<SendResult> {
   if (toEmail && m.html) {
     if (cfg.mode === "simulation") res.email = "simule";
     else {
-      try { await providerEmail(toEmail, subject, m.html); res.email = "envoye"; }
+      try { await providerEmail(cfg.mode === "test" ? [toEmail] : realTo, cfg.mode === "test" ? [] : realCc, subject, m.html); res.email = "envoye"; }
       catch (e) { res.email = "erreur"; errors.push(String((e as Error).message)); }
     }
   } else if (realEmail && cfg.mode === "test") { res.email = "erreur"; errors.push("MESSAGES_TEST_EMAIL n'est pas renseignée"); }
@@ -114,7 +124,7 @@ export async function sendMessage(m: Outgoing): Promise<SendResult> {
   const content = JSON.stringify({
     ...(m.html && res.email !== "ignore" ? { email: m.html } : {}),
     ...(m.sms && res.sms !== "ignore" ? { sms: m.sms } : {}),
-    mode: cfg.mode, canaux: { email: res.email, sms: res.sms },
+    mode: cfg.mode, canaux: { email: res.email, sms: res.sms }, ...(realCc.length && res.email !== "ignore" ? { copie: realCc.join(", ") } : {}),
     ...(cfg.mode === "test" ? { redirige_vers: [toEmail, toPhone].filter(Boolean).join(", ") } : {}),
     ...(res.error ? { erreur: res.error } : {}),
   });

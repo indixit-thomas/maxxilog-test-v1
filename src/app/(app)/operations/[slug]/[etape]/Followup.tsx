@@ -31,6 +31,7 @@ export function Step1({ rows, packId }: { rows: Row[]; packId: number }) {
   const [action, setAction] = useState("");
   const [sel, setSel] = useState<(string | number)[]>([]);
   const [msg, setMsg] = useState<string>();
+  const [texte, setTexte] = useState("");
   const [pending, start] = useTransition();
   const data = useMemo(() => (filtre ? rows.filter((r) => r.status === filtre) : rows), [rows, filtre]);
   return (
@@ -43,22 +44,30 @@ export function Step1({ rows, packId }: { rows: Row[]; packId: number }) {
           <option value="">Choisir une action</option>
           <option value="refus">Passer en « Refus » (pas de commande)</option>
           <option value="rouvrir">Rouvrir la commande (brouillon)</option>
-          <optgroup label="Messages (e-mail et SMS)">
-            <option value="relance-commande">Relancer : commande à passer</option>
-            <option value="relance-livraison">Relancer : livraisons à définir</option>
-            <option value="relance-facturation">Relancer : facturation à définir</option>
+          <optgroup label="Relances (à autoriser ensuite)">
+            <option value="relance-2">Relance SMS</option>
+            <option value="relance-1">Relance mail</option>
+            <option value="relance-3">Relance SMS + mail</option>
+          </optgroup>
+          <optgroup label="Message immédiat">
             <option value="annonce">Renvoyer l&apos;annonce de la campagne</option>
           </optgroup>
         </select>
         <button disabled={!action || !sel.length || pending} className="rounded border border-brand px-4 text-[15px] text-brand disabled:opacity-50"
           onClick={() => {
-            if ((action.startsWith("relance") || action === "annonce") && !confirm(`Envoyer ce message à ${sel.length} adhérent(s) ?`)) return;
-            start(async () => { setMsg(await applyGroupAction(packId, sel.map(Number), action)); setSel([]); });
+            if (action === "annonce" && !confirm(`Envoyer l'annonce à ${sel.length} adhérent(s) ?`)) return;
+            start(async () => { setMsg(await applyGroupAction(packId, sel.map(Number), action, texte.trim())); setSel([]); setTexte(""); });
           }}>
           {pending ? "Application…" : "Appliquer les actions groupées"}
         </button>
       </div>
-      {msg && <p role="status" className="mx-4 mt-3 bg-green-50 p-3 text-[14px] text-green-800">{msg}</p>}
+      {action.startsWith("relance") && (
+        <label className="mx-4 mt-3 block text-[14px]">Texte complémentaire (facultatif)
+          <textarea className="input mt-1 w-full" rows={2} maxLength={500} value={texte} onChange={(e) => setTexte(e.target.value)} />
+          <span className="text-[12px] text-gray-500">Chaque adhérent est relancé sur sa première étape non terminée (commande, livraison, facturation ou devis transport).</span>
+        </label>
+      )}
+      {msg && <p role="status" className="mx-4 mt-3 whitespace-pre-line bg-green-50 p-3 text-[14px] text-green-800">{msg}</p>}
       <DataTable key={filtre} selectable onSelect={setSel} activeColor="brand" defaultSort={null}
         cols={[{ label: "Adhérent" }, { label: "Magasins" }, { label: "Quantités Magasin" }, { label: "Quantités Zone primaire" }, { label: "Quantités Zone complémentaire" },
           { label: "Montant" }, { label: "Statut" }, { label: "Relance", sortable: false }, { label: "Actions", sortable: false }]}

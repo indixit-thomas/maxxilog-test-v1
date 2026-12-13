@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import { Card, PageTitle } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { q } from "@/lib/jc";
-import { lateMembers, packMembers } from "@/lib/campaign-messages";
+import { packMembers } from "@/lib/campaign-messages";
+import { isLate } from "@/lib/relances";
 import { CommTabs, ModeBanner } from "./parts";
 import { SendForm, type PackChoice } from "./SendForm";
 
@@ -15,7 +16,8 @@ async function Form() {
   for (const p of packs) {
     const m = await packMembers(p.id);
     choices.push({ id: p.id, name: p.name, open: p.open, counts: {
-      tous: m.length, commande: lateMembers(m, "commande").length, livraison: lateMembers(m, "livraison").length, facturation: lateMembers(m, "facturation").length,
+      tous: m.length, "17": m.filter((x) => isLate(x, 17)).length, "18": m.filter((x) => isLate(x, 18)).length,
+      "19": m.filter((x) => isLate(x, 19)).length, "20": m.filter((x) => isLate(x, 20)).length,
     } });
   }
   return <SendForm packs={choices} />;

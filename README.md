@@ -25,6 +25,8 @@ npm run dev
 | `SESSION_SECRET` | chiffrement des sessions |
 | `ADMIN_EMAIL` | premier administrateur |
 | `CRON_SECRET` | protège `/api/relances` (relances à 10 h et 17 h) |
+
+**Relances** (`src/lib/relances.ts`, comme l'outil d'origine) : à chaque passage (10 h et 17 h), les relances J-15/J-10/J-5 sont préparées deux jours avant dans `jc.alert_stack`, non autorisées ; un administrateur les autorise dans Communication → Gestion des relances ; les relances autorisées du jour partent (e-mail si l'adhérent l'accepte, suppléants en copie, sinon SMS).
 | `BREVO_API_KEY` | envoi des e-mails et SMS |
 | `MAIL_FROM`, `SMS_SENDER` | expéditeurs |
 | `MESSAGES_MODE` | `simulation` (défaut), `test` ou `reel` |

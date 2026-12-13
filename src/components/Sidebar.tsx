@@ -29,7 +29,7 @@ const MENU: Item[] = [
   ] },
   { label: "Communication", icon: <FaBullhorn />, children: [
     { label: "Envoi de messages", href: "/communication" },
-    { label: "Relances automatiques", href: "/communication/relances" },
+    { label: "Gestion des relances", href: "/communication/relances" },
     { label: "Journal des envois", href: "/communication/journal" },
     { label: "Paramètres d'envoi", href: "/communication/parametres" },
   ] },
