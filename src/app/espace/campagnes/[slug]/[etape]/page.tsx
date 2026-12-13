@@ -8,37 +8,40 @@ import { Step2Form } from "@/components/espace/Step2Form";
 import { Step3Form } from "@/components/espace/Step3Form";
 import { Recap } from "@/components/espace/Recap";
 import { getMember } from "@/lib/member";
-import { getCompanies, getPoints, getRepiquages, isOpen, loadOrderContext } from "@/lib/commande";
+import {
+  complementaryEnabled, defaultBillings, getCompanies, getDeliveryChoices, getPoints, getQuotas, getRepiquages, isClosed, loadOrderContext, noOrderVisible,
+} from "@/lib/commande";
 
 async function Step({ slug, etape }: { slug: string; etape: string }) {
   const m = await getMember();
   const c = await loadOrderContext(m.jcUserId, slug);
   if (!c) notFound();
   const { pack, ops, stores, order, deliveries, billings, steps } = c;
-  const def = STEP_DEFS.find((d) => d.key === etape)!;
-  const editable = isOpen(pack, def.deadline(pack)) && !(etape === "recapitulatif" && steps.validated);
   const storeIds = stores.map((s) => s.id);
+  // Comme l'outil d'origine, chaque étape se fige une fois validée (un administrateur peut la reprendre).
+  const done = { "etape-1": steps.s1, "etape-2": deliveries.length > 0, "etape-3": billings.length > 0, recapitulatif: true }[etape] ?? true;
+  const editable = m.asAdmin || (!isClosed(pack) && !done);
 
   let body: React.ReactNode;
   if (etape === "etape-1") {
-    const reps = await getRepiquages(storeIds);
-    body = <Step1Form slug={slug} editable={editable} ops={ops} stores={stores}
-      repiquages={Object.fromEntries(reps)} lines={order?.lines ?? []} noOrderAll={order?.no_order_all ?? false}
-      intro={pack.description_step1} />;
+    const [reps, quotas] = await Promise.all([getRepiquages(storeIds), getQuotas(ops, storeIds)]);
+    body = <Step1Form slug={slug} editable={editable} ops={ops} stores={stores} repiquages={reps} lines={order?.lines ?? []}
+      intro={pack.description_step1} cat={pack.operation_category} quotas={quotas} withQo={complementaryEnabled(ops)}
+      noOrder={Object.fromEntries(stores.map((s) => [s.id, noOrderVisible(pack.operation_category, quotas, s.id, ops)]))} />;
   } else if (!order || !steps.s1) {
-    body = <p className="p-8 text-center text-gray-600">Commencez par l&apos;<Link className="text-brand underline" href={`/espace/campagnes/${slug}/etape-1`}>étape 1</Link> : saisissez vos quantités.</p>;
+    body = <p className="p-8 text-center text-gray-600">Commencez par valider vos quantités à l&apos;<Link className="text-brand underline" href={`/espace/campagnes/${slug}/etape-1`}>étape 1</Link>.</p>;
+  } else if (order.no_order_all && etape !== "recapitulatif") {
+    body = <p className="p-8 text-center text-gray-600">Vous avez indiqué ne pas commander sur cette campagne : cette étape ne vous concerne pas.</p>;
   } else if (etape === "etape-2") {
-    const points = await getPoints(storeIds);
-    body = <Step2Form slug={slug} editable={editable} ops={ops} stores={stores} lines={order.lines} deliveries={deliveries} points={points} />;
+    body = <Step2Form slug={slug} editable={editable} ops={ops} stores={stores} lines={order.lines} deliveries={deliveries} choices={await getDeliveryChoices(storeIds)} />;
   } else if (etape === "etape-3") {
-    const companies = await getCompanies(m.jcUserId);
-    body = <Step3Form slug={slug} editable={editable} companies={companies} billings={billings}
+    const [companies, defaults] = await Promise.all([getCompanies(m.jcUserId), defaultBillings(order.id)]);
+    body = <Step3Form slug={slug} editable={editable} companies={companies} billings={billings} defaults={defaults}
       total={order.amount_repiquage + order.amount_options} />;
   } else {
     const [points, companies] = await Promise.all([getPoints(storeIds), getCompanies(m.jcUserId)]);
-    body = <Recap slug={slug} editable={editable} ops={ops} stores={stores} order={order} deliveries={deliveries}
-      billings={billings} steps={steps} points={[...points.own, ...points.distributors]} companies={companies}
-      printHref={`/impression/${slug}/${m.jcUserId}`} open={isOpen(pack, pack.order_deadline)} />;
+    body = <Recap ops={ops} stores={stores} order={order} deliveries={deliveries} billings={billings}
+      points={[...points.own, ...points.distributors]} companies={companies} printHref={`/impression/${slug}/${m.jcUserId}`} />;
   }
 
   return (
@@ -49,7 +52,12 @@ async function Step({ slug, etape }: { slug: string; etape: string }) {
       </Band>
       <StepCards pack={pack} steps={steps} current={etape} />
       {!editable && etape !== "recapitulatif" && (
-        <p className="mx-5 mb-4 bg-amber-50 px-4 py-3 text-[14px] text-amber-900">La date butoir de cette étape est passée : consultation uniquement.</p>
+        <p className="mx-5 mb-4 bg-amber-50 px-4 py-3 text-[14px] text-amber-900">
+          {isClosed(pack) ? "La campagne est close : consultation uniquement." : "Cette étape est validée : elle ne peut plus être modifiée."}
+        </p>
+      )}
+      {m.asAdmin && done && etape !== "recapitulatif" && (
+        <p className="mx-5 mb-4 bg-blue-50 px-4 py-3 text-[14px] text-blue-900">Étape déjà validée par l&apos;adhérent : en tant qu&apos;administrateur, vous pouvez la modifier.</p>
       )}
       {body}
     </section>

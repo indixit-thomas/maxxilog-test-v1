@@ -1,13 +1,15 @@
 "use server";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
-import type { PoolClient } from "pg";
 import { getMember } from "@/lib/member";
 import { q, tx } from "@/lib/jc";
 import { sendOrderConfirmation } from "@/lib/campaign-messages";
-import { isOpen, lineAmount, loadOrderContext, roundUp } from "@/lib/commande";
+import {
+  complementaryEnabled, getCompanies, getDeliveryChoices, getQuotas, getRepiquageTypes, getRepiquages, isClosed, lineAmount,
+  loadOrderContext, noOrderVisible, roundPack,
+} from "@/lib/commande";
 
-export type StepState = { error?: string; ok?: string; notes?: string[] } | undefined;
+export type StepState = { error?: string; errors?: string[]; ok?: string; next?: string; nextLabel?: string } | undefined;
 
 const int = (v: FormDataEntryValue | null) => {
   const n = Number(String(v ?? "").replace(/\s/g, "") || 0);
@@ -18,183 +20,220 @@ async function ctx(slug: string) {
   const m = await getMember();
   const c = await loadOrderContext(m.jcUserId, slug);
   if (!c) redirect("/espace/campagnes");
-  return { m, ...c };
+  // Un administrateur qui agit pour l'adhérent peut reprendre une étape déjà validée, comme dans l'outil d'origine.
+  const locked = (done: boolean) => (isClosed(c.pack) || done) && !m.asAdmin;
+  return { m, locked, ...c };
 }
 
-async function ensureOrder(c: PoolClient, uid: number, packId: number, existing: number | undefined) {
-  if (existing) return existing;
-  const r = await c.query(
-    `insert into jc.order_pack (user_id, pack_id, is_draft, cadenced_deliveries_refuse, no_order_all, type_pack,
-       amount_repiquage, amount_options, created_by, updated_by, created_at, updated_at)
-     values ($1, $2, true, false, false, 3, 0, 0, $1, $1, now(), now()) returning id`, [uid, packId]);
-  return Number(r.rows[0].id);
-}
-
-// ------------------------------------------------------------------ étape 1
+// ------------------------------------------------------------------ étape 1 : repiquages et quantités
 export async function saveStep1(slug: string, _: StepState, form: FormData): Promise<StepState> {
-  const { m, pack, ops, stores, order } = await ctx(slug);
-  if (!isOpen(pack, pack.order_deadline)) return { error: "La date butoir de l'étape 1 est dépassée." };
-  const noOrderAll = form.get("no_order_all") === "on";
-  const notes: string[] = [];
-  type Row = { storeId: number; opId: number; noOrder: boolean; rep: number | null; qs: number; qp: number; qo: number; price: number };
-  const rows: Row[] = [];
+  const { m, locked, pack, ops, stores, order } = await ctx(slug);
+  if (locked(!!order && !order.is_draft)) return { error: "Vos quantités sont déjà validées : elles ne peuvent plus être modifiées." };
+  const draft = form.get("intent") === "draft";
+  const cat = pack.operation_category;
+  const storeIds = stores.map((s) => s.id);
+  const [quotas, memberReps] = await Promise.all([getQuotas(ops, storeIds), getRepiquages(storeIds)]);
+  const neutral = memberReps.find((r) => r.code === "NEUTRE")?.id ?? null;
+  const withZp = Object.keys(quotas.zp).length > 0;
+  const withQo = complementaryEnabled(ops);
 
-  if (!noOrderAll) {
-    for (const s of stores)
-      for (const o of ops) {
-        const k = `${s.id}_${o.id}`;
-        const noOrder = form.get(`no_${k}`) === "on";
-        if (noOrder) { rows.push({ storeId: s.id, opId: o.id, noOrder, rep: null, qs: 0, qp: 0, qo: 0, price: 0 }); continue; }
-        let qs = int(form.get(`qs_${k}`)), qp = o.has_primary ? int(form.get(`qp_${k}`)) : 0, qo = o.has_complementary ? int(form.get(`qo_${k}`)) : 0;
-        if ([qs, qp, qo].some(Number.isNaN)) return { error: `${s.name} – ${o.name} : les quantités doivent être des nombres entiers positifs.` };
-        if (qs + qp + qo === 0) return { error: `${s.name} – ${o.name} : saisissez une quantité, ou cochez « Pas de commande ».` };
-        const [rs, rp, ro] = [roundUp(qs, o.nb_by_package), roundUp(qp, o.nb_by_package), roundUp(qo, o.nb_by_package)];
-        if (rs !== qs || rp !== qp || ro !== qo)
-          notes.push(`${s.name} – ${o.name} : quantités arrondies au colis de ${o.nb_by_package} exemplaires.`);
-        [qs, qp, qo] = [rs, rp, ro];
-        const rep = Number(form.get(`rep_${k}`)) || null;
-        if (o.has_repiquage && !rep) return { error: `${s.name} – ${o.name} : choisissez un repiquage.` };
-        if (o.min_by_order && qs + qp + qo < o.min_by_order)
-          return { error: `${s.name} – ${o.name} : le minimum de commande est de ${o.min_by_order} exemplaires.` };
-        rows.push({ storeId: s.id, opId: o.id, noOrder, rep, qs, qp, qo, price: lineAmount(o, qs, qp, qo) });
-      }
+  type Row = { s: (typeof stores)[number]; o: (typeof ops)[number]; noOrder: boolean; rep: number | null; qs: number; qp: number; qo: number; zp: number };
+  const rows: Row[] = [];
+  for (const s of stores)
+    for (const o of ops) {
+      const k = `${s.id}_${o.id}`;
+      const zp = quotas.zp[k] ?? 0;
+      const noOrder = form.get(`no_${k}`) === "on" && noOrderVisible(cat, quotas, s.id, ops);
+      // Repiquage : neutre si l'opération n'en a pas, celui du siège s'il est imposé, sinon le choix de l'adhérent
+      const rep = !o.has_repiquage ? neutral : o.from_hq ? o.hq_repiquage_id : Number(form.get(`rep_${k}`)) || null;
+      if (rep && o.has_repiquage && !o.from_hq && !memberReps.some((r) => r.id === rep)) return { error: "Repiquage inconnu." };
+      let qs = cat === "d" ? (quotas.asg[s.id] ?? 0) : int(form.get(`qs_${k}`));
+      let qp = withZp && form.get(`zp_${k}`) === "on" ? zp : 0;
+      let qo = withQo ? int(form.get(`qo_${k}`)) : 0;
+      if (Number.isNaN(qs) || Number.isNaN(qo)) return { error: `Opération ${o.name} / Magasin ${s.name} : les quantités doivent être des nombres entiers positifs.` };
+      if (noOrder) [qs, qp, qo] = [0, 0, 0];
+      rows.push({ s, o, noOrder, rep, qs, qp, qo, zp });
+    }
+
+  const noOrderAll = rows.length > 0 && rows.every((r) => r.noOrder);
+  if (!draft) {
+    const errors = await checkStep1(cat, rows, quotas);
+    if (errors.length) return { errors };
   }
 
+  // Arrondi au colis (champ par champ), puis prix
+  for (const r of rows) [r.qs, r.qp, r.qo] = [roundPack(r.qs, r.o), roundPack(r.qp, r.o), roundPack(r.qo, r.o)];
+  const opTotal = (opId: number) => rows.filter((r) => r.o.id === opId && !r.noOrder).reduce((a, r) => a + r.qs + r.qp + r.qo, 0);
+  const priced = rows.map((r) => ({ ...r, price: r.noOrder ? 0 : lineAmount(r.o, r.qs, r.qp, r.qo, opTotal(r.o.id)) }));
   const uid = m.jcUserId;
+
   await tx(async (c) => {
-    const orderId = await ensureOrder(c, uid, pack.id, order?.id);
-    const total = rows.reduce((a, r) => a + r.price, 0);
-    await c.query(
-      `update jc.order_pack set no_order_all = $2, amount_repiquage = $3, amount_options = 0, is_draft = true, updated_by = $4, updated_at = now() where id = $1`,
-      [orderId, noOrderAll, Math.round(total * 100) / 100, uid]);
-    if (noOrderAll) {
-      // Plus aucune ligne : on retire quantités, livraisons et facturation
-      await c.query(`delete from jc.order_pack_billing where order_pack_id = $1`, [orderId]);
-      await c.query(`delete from jc.order_pack_delivery where order_pack_operation_id in (select id from jc.order_pack_operation where order_pack_id = $1)`, [orderId]);
-      await c.query(`update jc.order_pack_operation set no_order = true, updated_at = now() where order_pack_id = $1`, [orderId]);
-      return;
+    const total = priced.reduce((a, r) => a + r.price, 0);
+    let orderId = order?.id;
+    if (!orderId) {
+      const r = await c.query(
+        `insert into jc.order_pack (user_id, pack_id, is_draft, cadenced_deliveries_refuse, no_order_all, created_by, updated_by, created_at, updated_at)
+         values ($1, $2, true, false, false, $1, $1, now(), now()) returning id`, [uid, pack.id]);
+      orderId = Number(r.rows[0].id);
     }
+    await c.query(
+      `update jc.order_pack set is_draft = $2, no_order_all = $3, amount_repiquage = $4, updated_by = $5, updated_at = now() where id = $1`,
+      [orderId, draft, !draft && noOrderAll, Math.round(total * 100) / 100, uid]);
     for (const s of stores) {
-      const mine = rows.filter((r) => r.storeId === s.id);
+      const mine = priced.filter((r) => r.s.id === s.id);
       const amount = Math.round(mine.reduce((a, r) => a + r.price, 0) * 100) / 100;
-      let ops_ = await c.query(`select id from jc.order_pack_store where order_pack_id = $1 and store_id = $2`, [orderId, s.id]);
-      if (!ops_.rowCount) ops_ = await c.query(
-        `insert into jc.order_pack_store (order_pack_id, store_id, amount_repiquage, amount_options, created_by, updated_by, created_at, updated_at)
-         values ($1, $2, $3, 0, $4, $4, now(), now()) returning id`, [orderId, s.id, amount, uid]);
-      else await c.query(`update jc.order_pack_store set amount_repiquage = $2, updated_by = $3, updated_at = now() where id = $1`, [ops_.rows[0].id, amount, uid]);
-      const storeLine = Number(ops_.rows[0].id);
+      let st = await c.query(`select id from jc.order_pack_store where order_pack_id = $1 and store_id = $2`, [orderId, s.id]);
+      if (!st.rowCount) st = await c.query(
+        `insert into jc.order_pack_store (order_pack_id, store_id, amount_repiquage, created_by, updated_by, created_at, updated_at)
+         values ($1, $2, $3, $4, $4, now(), now()) returning id`, [orderId, s.id, amount, uid]);
+      else await c.query(`update jc.order_pack_store set amount_repiquage = $2, updated_by = $3, updated_at = now() where id = $1`, [st.rows[0].id, amount, uid]);
+      const storeLine = Number(st.rows[0].id);
       for (const r of mine) {
-        let opo = await c.query(`select id from jc.order_pack_operation where order_pack_store_id = $1 and operation_id = $2`, [storeLine, r.opId]);
+        let opo = await c.query(`select id from jc.order_pack_operation where order_pack_store_id = $1 and operation_id = $2`, [storeLine, r.o.id]);
         if (!opo.rowCount) opo = await c.query(
-          `insert into jc.order_pack_operation (order_pack_id, operation_id, order_pack_store_id, no_order, has_primary_area_initial_quantity, created_by, updated_by, created_at, updated_at)
-           values ($1, $2, $3, $4, false, $5, $5, now(), now()) returning id`, [orderId, r.opId, storeLine, r.noOrder, uid]);
-        else await c.query(`update jc.order_pack_operation set no_order = $2, updated_by = $3, updated_at = now() where id = $1`, [opo.rows[0].id, r.noOrder, uid]);
+          `insert into jc.order_pack_operation (order_pack_id, operation_id, order_pack_store_id, no_order, has_primary_area_initial_quantity,
+             initial_quantity_primary_area, created_by, updated_by, created_at, updated_at)
+           values ($1, $2, $3, $4, $5, $6, $7, $7, now(), now()) returning id`, [orderId, r.o.id, storeLine, r.noOrder, r.zp > 0, r.zp || null, uid]);
+        else await c.query(
+          `update jc.order_pack_operation set no_order = $2, has_primary_area_initial_quantity = $3, initial_quantity_primary_area = $4,
+             updated_by = $5, updated_at = now() where id = $1`, [opo.rows[0].id, r.noOrder, r.zp > 0, r.zp || null, uid]);
         const opoId = Number(opo.rows[0].id);
         const link = await c.query(`select order_pack_repiquage_id id from jc.order_pack_operation_order_pack_repiquage where order_pack_operation_id = $1`, [opoId]);
-        if (r.noOrder) {
-          await c.query(`delete from jc.order_pack_delivery where order_pack_operation_id = $1`, [opoId]);
-          if (link.rowCount) {
-            await c.query(`delete from jc.order_pack_operation_order_pack_repiquage where order_pack_operation_id = $1`, [opoId]);
-            await c.query(`delete from jc.order_pack_repiquage where id = $1`, [link.rows[0].id]);
-          }
-        } else if (link.rowCount) {
+        const vals = [r.rep, r.price, r.noOrder ? null : r.qs, r.noOrder ? null : r.qp, r.noOrder ? null : r.qo, uid];
+        if (link.rowCount)
           await c.query(
             `update jc.order_pack_repiquage set repiquage_id = $2, price = $3, quantity_store = $4, quantity_primary_area = $5, quantity_other_area = $6,
-               updated_by = $7, updated_at = now() where id = $1`, [link.rows[0].id, r.rep, r.price, r.qs, r.qp, r.qo, uid]);
-        } else {
+               updated_by = $7, updated_at = now() where id = $1`, [link.rows[0].id, ...vals]);
+        else {
           const rep = await c.query(
             `insert into jc.order_pack_repiquage (repiquage_id, price, quantity_store, quantity_primary_area, quantity_other_area, created_by, updated_by, created_at, updated_at)
-             values ($1, $2, $3, $4, $5, $6, $6, now(), now()) returning id`, [r.rep, r.price, r.qs, r.qp, r.qo, uid]);
+             values ($1, $2, $3, $4, $5, $6, $6, now(), now()) returning id`, vals);
           await c.query(`insert into jc.order_pack_operation_order_pack_repiquage values ($1, $2)`, [opoId, rep.rows[0].id]);
         }
       }
     }
   });
+
+  if (draft) { refresh(); return { ok: "La commande est sauvegardée mais non validée." }; }
+  // E-mail (et SMS) de confirmation : un échec d'envoi ne doit jamais bloquer la commande
+  try {
+    const [prev] = await q(`select 1 from jc.sender_log where orders_id = $1 and subject like '%Confirmation de%commande%' and succes limit 1`, [order?.id ?? 0]);
+    await sendOrderConfirmation(uid, slug, !!prev);
+  } catch (e) { console.error("Confirmation de commande :", e); }
   refresh();
-  return { ok: "Étape 1 enregistrée.", notes };
+  return noOrderAll
+    ? { ok: "La commande est prise en compte.", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" }
+    : { ok: "La commande est prise en compte.", next: `/espace/campagnes/${slug}/etape-2`, nextLabel: "Passer à l'étape 2" };
 }
 
-// ------------------------------------------------------------------ étape 2
-export async function saveStep2(slug: string, _: StepState, form: FormData): Promise<StepState> {
-  const { m, pack, stores, ops, order } = await ctx(slug);
-  if (!order) return { error: "Commencez par l'étape 1." };
-  if (!isOpen(pack, pack.delivery_deadline)) return { error: "La date butoir de l'étape 2 est dépassée." };
-  const inserts: { opo: number; type: number; point: number; qty: number }[] = [];
-  for (const l of order.lines.filter((l) => !l.no_order && l.qs + l.qp + l.qo > 0)) {
-    const label = `${stores.find((s) => s.id === l.store_id)?.name} – ${ops.find((o) => o.id === l.operation_id)?.name}`;
-    // Quantité magasin : répartie entre les lieux de livraison de l'adhérent
-    let sum = 0;
-    for (const [k, v] of form.entries()) {
-      const mt = k.match(/^d1_(\d+)_(\d+)$/);
-      if (!mt || Number(mt[1]) !== l.opo_id) continue;
-      const qty = int(v);
-      if (Number.isNaN(qty)) return { error: `${label} : quantité invalide.` };
-      if (qty > 0) { inserts.push({ opo: l.opo_id, type: 1, point: Number(mt[2]), qty }); sum += qty; }
+/** Contrôles de l'étape 1 (OrderPackValidator d'origine), sur les quantités saisies avant arrondi. */
+async function checkStep1(
+  cat: string | null,
+  rows: { s: { id: number; name: string }; o: { id: number; name: string; has_repiquage: boolean; from_hq: boolean; is_order_not_mandatory: boolean; min_by_order: number | null; min_by_repiquage: number | null }; noOrder: boolean; rep: number | null; qs: number; qp: number; qo: number }[],
+  quotas: { eng: Record<number, number>; asg: Record<number, number> },
+) {
+  const errors: string[] = [];
+  const types = new Map((await getRepiquageTypes([...new Set(rows.map((r) => r.rep).filter((x): x is number => !!x))])).map((t) => [t.id, t]));
+  const qty = (r: (typeof rows)[number]) => r.qs + r.qp + r.qo;
+  const counted = rows.filter((r) => !r.noOrder && (cat === "c" || (r.rep && types.get(r.rep)?.min_checked)));
+  const ops = [...new Map(rows.map((r) => [r.o.id, r.o])).values()];
+
+  for (const o of ops) {
+    const codes = new Set(rows.filter((r) => r.o.id === o.id && !r.noOrder && r.rep).map((r) => types.get(r.rep!)?.code));
+    if (codes.has("NEUTRE") && codes.has("ADHERENT"))
+      errors.push(`Opération ${o.name} : Attention, vous ne pouvez pas commander à la fois un Repiquage Magasin et un Repiquage Neutre. Merci de modifier vos choix.`);
+    const opQty = counted.filter((r) => r.o.id === o.id).reduce((a, r) => a + qty(r), 0);
+    if (cat === "a" && o.min_by_repiquage)
+      for (const rep of new Set(counted.filter((r) => r.o.id === o.id).map((r) => r.rep!))) {
+        const n = counted.filter((r) => r.o.id === o.id && r.rep === rep).reduce((a, r) => a + qty(r), 0);
+        if (o.min_by_repiquage > n)
+          errors.push(`Opération ${o.name} / Repiquage ${types.get(rep)?.name} : Attention, nombre d'exemplaires par repiquage insuffisant (min ${o.min_by_repiquage} ex.).`);
+      }
+    // En catégorie D, le minimum porte sur ce qui s'ajoute aux quantités affectées par le siège
+    const extra = cat === "d" ? opQty - Object.values(quotas.asg).reduce((a, n) => a + n, 0) : opQty;
+    if ((cat === "a" || cat === "d") && o.min_by_order && extra > 0 && o.min_by_order > extra)
+      errors.push(`Opération ${o.name} : Attention, nombre total d'exemplaires commandés insuffisant (min ${o.min_by_order} ex.).`);
+  }
+
+  if (cat === "c" && Object.values(quotas.eng).some((n) => n > 0) && ops[0])
+    for (const s of [...new Map(rows.map((r) => [r.s.id, r.s])).values()]) {
+      const eng = quotas.eng[s.id] ?? 0;
+      const total = rows.filter((r) => r.s.id === s.id && !r.noOrder).reduce((a, r) => a + qty(r), 0);
+      if (eng > total)
+        errors.push(`Opération ${ops[0].name} - Magasin ${s.name} : Attention, nombre total d'exemplaires commandés insuffisant (min ${eng} ex.).`);
     }
-    if (sum !== l.qs) return { error: `${label} : vous avez réparti ${sum} exemplaires sur ${l.qs} commandés en magasin.` };
-    for (const [type, qty] of [[2, l.qp], [3, l.qo]] as const) {
+
+  for (const r of rows.filter((r) => !r.noOrder)) {
+    if (!r.rep && r.o.has_repiquage && !r.o.from_hq)
+      errors.push(`Opération ${r.o.name} / Magasin ${r.s.name} : Attention, veuillez sélectionner votre repiquage.`);
+    if (qty(r) === 0)
+      errors.push(r.o.is_order_not_mandatory
+        ? `Opération ${r.o.name} / Magasin ${r.s.name} : Attention, veuillez renseigner vos quantités ou cocher la case Je ne souhaite pas commander.`
+        : `Opération ${r.o.name} / Magasin ${r.s.name} : Attention, veuillez renseigner vos quantités.`);
+  }
+  return errors;
+}
+
+// ------------------------------------------------------------------ étape 2 : lieux de livraison
+export async function saveStep2(slug: string, _: StepState, form: FormData): Promise<StepState> {
+  const { m, locked, stores, ops, order, deliveries, steps } = await ctx(slug);
+  if (!order || !steps.s1) return { error: "Validez d'abord vos quantités (étape 1)." };
+  if (locked(deliveries.length > 0)) return { error: "Vos lieux de livraison sont déjà enregistrés : ils ne peuvent plus être modifiés." };
+  const choices = await getDeliveryChoices(stores.map((s) => s.id));
+  const rows: { opo: number; type: 1 | 2 | 3; point: number; qty: number }[] = [];
+  const errors: string[] = [];
+  for (const l of order.lines.filter((l) => !l.no_order)) {
+    const label = `Opération ${ops.find((o) => o.id === l.operation_id)?.name} / Magasin ${stores.find((s) => s.id === l.store_id)?.name}`;
+    for (const [type, qty] of [[1, l.qs], [2, l.qp], [3, l.qo]] as const) {
       if (!qty) continue;
       const point = Number(form.get(`d${type}_${l.opo_id}`));
-      if (!point) return { error: `${label} : choisissez le distributeur pour la ${type === 2 ? "zone primaire" : "zone complémentaire"}.` };
-      inserts.push({ opo: l.opo_id, type, point, qty });
+      if (!choices[type].some((c) => c.id === point)) { errors.push(`${label} : veuillez choisir un lieu de livraison.`); continue; }
+      rows.push({ opo: l.opo_id, type, point, qty });
     }
   }
+  if (errors.length) return { errors };
+  const companies = await getCompanies(m.jcUserId);
   await tx(async (c) => {
     await c.query(`delete from jc.order_pack_delivery where order_pack_operation_id in (select id from jc.order_pack_operation where order_pack_id = $1)`, [order.id]);
-    for (const d of inserts)
+    for (const d of rows)
       await c.query(
         `insert into jc.order_pack_delivery (delivery_point_id, order_pack_operation_id, type, quantity, created_by, updated_by, created_at, updated_at)
          values ($1, $2, $3, $4, $5, $5, now(), now())`, [d.point, d.opo, d.type, d.qty, m.jcUserId]);
+    // Une seule société : la facturation est enregistrée d'office (étape 3 de l'outil d'origine)
+    if (companies.length === 1) {
+      await c.query(`delete from jc.order_pack_billing where order_pack_id = $1`, [order.id]);
+      await c.query(
+        `insert into jc.order_pack_billing (order_pack_id, company_id, amount, created_by, updated_by, created_at, updated_at)
+         values ($1, $2, $3, $4, $4, now(), now())`, [order.id, companies[0].id, order.amount_repiquage + order.amount_options, m.jcUserId]);
+    }
     await c.query(`update jc.order_pack set updated_by = $2, updated_at = now() where id = $1`, [order.id, m.jcUserId]);
   });
   refresh();
-  return { ok: "Étape 2 enregistrée." };
+  return companies.length === 1
+    ? { ok: "Les choix de livraison et de distribution sont pris en compte. La facturation est prise en compte.", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" }
+    : { ok: "Les choix de livraison et de distribution sont pris en compte.", next: `/espace/campagnes/${slug}/etape-3`, nextLabel: "Passer à l'étape 3" };
 }
 
-// ------------------------------------------------------------------ étape 3
+// ------------------------------------------------------------------ étape 3 : facturation
 export async function saveStep3(slug: string, _: StepState, form: FormData): Promise<StepState> {
-  const { m, pack, order } = await ctx(slug);
-  if (!order) return { error: "Commencez par l'étape 1." };
-  if (!isOpen(pack, pack.billing_deadline)) return { error: "La date butoir de l'étape 3 est dépassée." };
-  const total = order.amount_repiquage + order.amount_options;
-  const rows: { company: number; amount: number }[] = [];
-  for (const [k, v] of form.entries()) {
-    const mt = k.match(/^b_(\d+)$/);
-    if (!mt) continue;
-    const amount = Math.round(Number(String(v).replace(",", ".").replace(/\s/g, "") || 0) * 100) / 100;
-    if (!Number.isFinite(amount) || amount < 0) return { error: "Montant invalide." };
-    if (amount > 0) rows.push({ company: Number(mt[1]), amount });
-  }
-  const sum = rows.reduce((a, r) => a + r.amount, 0);
-  if (Math.abs(sum - total) >= 0.01)
-    return { error: `La répartition (${sum.toFixed(2)} €) doit être égale au montant de la commande (${total.toFixed(2)} €).` };
+  const { m, locked, order, billings, steps } = await ctx(slug);
+  if (!order || !steps.s1) return { error: "Validez d'abord vos quantités (étape 1)." };
+  if (locked(billings.length > 0)) return { error: "Votre facturation est déjà enregistrée : elle ne peut plus être modifiée." };
+  const companies = await getCompanies(m.jcUserId);
+  const total = Math.round((order.amount_repiquage + order.amount_options) * 100);
+  const rows = companies.map((c) => ({ company: c.id, cents: Math.round(Number(String(form.get(`b_${c.id}`) ?? "").replace(",", ".").replace(/\s/g, "") || 0) * 100) }));
+  if (rows.some((r) => !Number.isFinite(r.cents) || r.cents < 0)) return { error: "Montant invalide." };
+  const sum = rows.reduce((a, r) => a + r.cents, 0);
+  if (sum < total) return { error: "Vous ne pouvez pas saisir une répartition des montants inférieure au budget global." };
+  if (sum > total) return { error: "Vous ne pouvez pas saisir une répartition des montants supérieure au budget global." };
   await tx(async (c) => {
     await c.query(`delete from jc.order_pack_billing where order_pack_id = $1`, [order.id]);
     for (const r of rows)
       await c.query(
         `insert into jc.order_pack_billing (order_pack_id, company_id, amount, created_by, updated_by, created_at, updated_at)
-         values ($1, $2, $3, $4, $4, now(), now())`, [order.id, r.company, r.amount, m.jcUserId]);
+         values ($1, $2, $3, $4, $4, now(), now())`, [order.id, r.company, r.cents / 100, m.jcUserId]);
     await c.query(`update jc.order_pack set updated_by = $2, updated_at = now() where id = $1`, [order.id, m.jcUserId]);
   });
   refresh();
-  return { ok: "Étape 3 enregistrée." };
-}
-
-// ------------------------------------------------------------------ validation
-export async function validateOrder(slug: string, _: StepState): Promise<StepState> {
-  const { m, pack, order, steps } = await ctx(slug);
-  if (!order || !steps.s1 || !steps.s2 || !steps.s3) return { error: "Terminez les étapes 1, 2 et 3 avant de valider." };
-  if (!isOpen(pack, pack.order_deadline)) return { error: "La campagne n'est plus ouverte aux commandes." };
-  await tx((c) => c.query(`update jc.order_pack set is_draft = false, updated_by = $2, updated_at = now() where id = $1`, [order.id, m.jcUserId]));
-  // E-mail (et SMS) de confirmation : un échec d'envoi ne doit jamais bloquer la validation
-  let mailNote = "";
-  try {
-    const [prev] = await q(`select 1 from jc.sender_log where orders_id = $1 and subject like '%Confirmation de%commande%' and succes limit 1`, [order.id]);
-    const r = await sendOrderConfirmation(m.jcUserId, slug, !!prev);
-    if (r && (r.email === "envoye" || r.email === "simule")) mailNote = " Un e-mail de confirmation vous a été envoyé.";
-  } catch (e) {
-    console.error("Confirmation de commande :", e);
-  }
-  refresh();
-  return { ok: `Votre commande est validée.${mailNote}` };
+  return { ok: "La facturation est prise en compte.", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" };
 }

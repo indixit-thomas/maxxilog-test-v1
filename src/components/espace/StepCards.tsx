@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { FaCheck } from "react-icons/fa";
 import { fmtDate } from "@/components/ui";
-import type { Pack, Steps } from "@/lib/commande";
+import type { Pack, Steps } from "@/lib/commande-rules";
 
 export const STEP_DEFS = [
   { key: "etape-1", title: "Étape 1", sub: "Quantités et repiquages", done: (s: Steps) => s.s1, deadline: (p: Pack) => p.order_deadline },
   { key: "etape-2", title: "Étape 2", sub: "Lieux de livraison", done: (s: Steps) => s.s2, deadline: (p: Pack) => p.delivery_deadline },
   { key: "etape-3", title: "Étape 3", sub: "Facturation", done: (s: Steps) => s.s3, deadline: (p: Pack) => p.billing_deadline },
-  { key: "recapitulatif", title: "Récapitulatif", sub: "Budget indicatif et validation", done: (s: Steps) => s.validated, deadline: (p: Pack) => p.order_deadline },
+  { key: "recapitulatif", title: "Récapitulatif", sub: "Synthèse de votre commande", done: (s: Steps) => s.validated, deadline: (p: Pack) => p.order_deadline },
 ] as const;
 
 /** Cartes des étapes (vertes avec coche quand elles sont terminées). */

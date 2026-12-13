@@ -1,13 +1,12 @@
 import { fmtNum } from "@/components/ui";
-import type { Billing, Company, Delivery, Line, Operation, Order, Point, Steps, Store } from "@/lib/commande";
-import { ValidateButton } from "./ValidateButton";
+import type { Billing, Delivery, Line, Operation, Order, Store } from "@/lib/commande-rules";
 
 const eur = (n: number) => n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/ | /g, " ") + " €";
 const TYPES: Record<number, string> = { 1: "Magasin", 2: "Zone primaire", 3: "Zone complémentaire" };
 
-export function Recap({ slug, editable, ops, stores, order, deliveries, billings, steps, points, companies, printHref, open }: {
-  /** campagne encore modifiable (avant la date butoir de l'étape 1) */ open?: boolean; printHref?: string; slug: string; editable: boolean; ops: Operation[]; stores: Store[]; order: Order; deliveries: Delivery[];
-  billings: Billing[]; steps: Steps; points: Point[]; companies: Company[];
+export function Recap({ ops, stores, order, deliveries, billings, points, companies, printHref }: {
+  printHref?: string; ops: Operation[]; stores: Store[]; order: Order; deliveries: Delivery[];
+  billings: Billing[]; points: { id: number; name: string }[]; companies: { id: number; name: string }[];
 }) {
   const active = (l: Line) => !l.no_order && l.qs + l.qp + l.qo > 0;
   const total = order.amount_repiquage + order.amount_options;
@@ -68,12 +67,7 @@ export function Recap({ slug, editable, ops, stores, order, deliveries, billings
       </div>
       <div className="mt-6 text-right">
         {printHref && <p className="mb-3 print:hidden"><a href={printHref} target="_blank" className="text-[14px] text-brand underline">Version imprimable / PDF</a></p>}
-        {steps.validated ? (
-          <p className="font-semibold text-teal">Commande validée{order.updated_at ? ` le ${order.updated_at}` : ""}.
-            {open && " Vous pouvez encore la modifier jusqu'aux dates butoir : elle repassera alors en brouillon."}</p>
-        ) : editable ? (
-          <ValidateButton slug={slug} ready={steps.s1 && steps.s2 && steps.s3} />
-        ) : <p className="text-gray-500">La campagne est close.</p>}
+        {!order.is_draft && <p className="font-semibold text-teal">Commande prise en compte{order.updated_at ? ` (dernière modification le ${order.updated_at})` : ""}.</p>}
       </div>
     </div>
   );

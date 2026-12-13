@@ -1,40 +1,8 @@
 import "server-only";
 import { q, today } from "./jc";
 
-// ------------------------------------------------------------------ types
-export type Pack = {
-  id: number; name: string; slug: string; description: string | null; description_step1: string | null;
-  validity_start_date: string; validity_end_date: string; order_deadline: string | null;
-  delivery_deadline: string | null; billing_deadline: string | null; operation_category: string | null;
-};
-
-export type Operation = {
-  id: number; name: string; slug: string; description: string | null;
-  nb_pages: number | null; format_width: number | null; format_length: number | null; weight: number | null;
-  nb_by_package: number | null; nb_by_pallet: number | null; min_by_order: number | null; min_by_repiquage: number | null;
-  recycling_fee: number | null; rounded_by: string | null;
-  operation_validity_start_date: string | null; operation_validity_end_date: string | null;
-  distributor_delivery_date: string | null;
-  price_store: number; price_primary: number; price_complementary: number;
-  /** quantités saisissables */
-  has_primary: boolean; has_complementary: boolean; has_repiquage: boolean; is_order_not_mandatory: boolean;
-};
-
-export type Store = { id: number; code: string; name: string; city: string | null; company_id: number };
-export type Repiquage = { id: number; name: string; code: string; type_name: string; min_checked: boolean };
-
-export type Line = {
-  opo_id: number; store_id: number; operation_id: number; no_order: boolean;
-  rep_link_id: number | null; repiquage_id: number | null; price: number;
-  qs: number; qp: number; qo: number;
-};
-
-export type Order = {
-  id: number; is_draft: boolean; no_order_all: boolean; amount_repiquage: number; amount_options: number;
-  updated_at: string | null; lines: Line[];
-};
-
-export type Steps = { s1: boolean; s2: boolean; s3: boolean; validated: boolean };
+export * from "./commande-rules";
+import type { Billing, Delivery, Operation, Order, Pack, Quotas, Repiquage, Store, Steps, Line } from "./commande-rules";
 
 // ------------------------------------------------------------------ lecture
 const PACK_COLS = `p.id, p.name, p.slug, p.description, p.description_step1, p.validity_start_date, p.validity_end_date,
@@ -64,36 +32,61 @@ export async function getOperations(packId: number) {
             o.nb_by_pallet, o.min_by_order, o.min_by_repiquage, o.recycling_fee, o.rounded_by,
             o.operation_validity_start_date, o.operation_validity_end_date, o.distributor_delivery_date,
             coalesce(ps.price_store, 0) price_store, coalesce(ps.price_primary, 0) price_primary,
-            coalesce(ps.price_complementary, 0) price_complementary,
-            coalesce(c.is_primary_area, o.is_primary_area, false) has_primary,
-            coalesce(c.complementary_quantity, false) has_complementary,
-            coalesce(c.has_repiquage, o.has_repiquage, false) has_repiquage,
-            coalesce(c.is_order_not_mandatory, o.is_order_not_mandatory, false) is_order_not_mandatory
+            coalesce(ps.price_complementary, 0) price_complementary, coalesce(ps.is_degressive_price, false) is_degressive,
+            coalesce((select json_agg(json_build_object('to', d.to_value, 'price', d.price) order by d.id)
+                        from jc.operation_price_decreasing d where d.operation_price_simple_id = ps.id), '[]') tiers,
+            coalesce(c.is_primary_area, false) has_primary, coalesce(c.complementary_quantity, false) has_complementary,
+            coalesce(c.is_order_not_mandatory, false) cfg_no_order,
+            coalesce(o.has_repiquage, false) has_repiquage, coalesce(o.is_repiquage_from_hq, false) from_hq,
+            o.repiquage_id hq_repiquage_id, r.name hq_repiquage, coalesce(o.is_order_not_mandatory, false) is_order_not_mandatory
        from jc.operation_packs op join jc.operations o on o.id = op.operation_id
-       left join jc.operation_price_simple ps on ps.operation_id = o.id and ps.pack_number = 0
+       left join jc.operation_price_simple ps on ps.operation_id = o.id and coalesce(ps.pack_number, 0) = 0
        left join jc.operation_category_config c on c.operation_id = o.id
+       left join jc.repiquages r on r.id = o.repiquage_id
       where op.pack_id = $1 and not coalesce(o.is_canceled, false)
       order by op.is_master desc, o.id`, [packId]);
 }
 
+/** Magasins de l'adhérent : actifs, de ses sociétés actives (ordre de l'outil d'origine : code postal puis nom). */
 export async function getStores(uid: number) {
   return q<Store>(
     `select s.id, s.code, s.name, s.city, s.company_id from jc.stores s
+       join jc.companies c on c.id = s.company_id and c.is_active
        join jc.user_company uc on uc.company_id = s.company_id and uc.user_id = $1
-      where s.is_active order by s.code`, [uid]);
+      where s.is_active order by s.zip_code, s.name`, [uid]);
 }
 
+/** Repiquages proposés à l'adhérent : ceux de ses magasins, neutres d'abord, puis ceux au choix de l'adhérent. */
 export async function getRepiquages(storeIds: number[]) {
-  const rows = await q<Repiquage & { store_id: number }>(
-    `select s.id store_id, r.id, r.name, t.code, t.name type_name, t.is_min_by_repiquage_checked min_checked
-       from unnest($1::bigint[]) s(id)
-       join jc.repiquages r on r.is_active and (r.is_for_all or exists
-            (select 1 from jc.repiquages_stores rs where rs.repiquage_id = r.id and rs.store_id = s.id))
+  return q<Repiquage>(
+    `select distinct r.id, r.name, t.code, t.name type_name, t.is_min_by_repiquage_checked min_checked, (t.code = 'NEUTRE') neutral
+       from jc.repiquages_stores rs join jc.repiquages r on r.id = rs.repiquage_id and r.is_active
        join jc.repiquage_types t on t.id = r.repiquage_type_id
-      order by t.id, r.name`, [storeIds]);
-  const map = new Map<number, Repiquage[]>();
-  for (const { store_id, ...r } of rows) map.set(store_id, [...(map.get(store_id) ?? []), r]);
-  return map;
+      where rs.store_id = any($1::bigint[]) and (t.code = 'NEUTRE' or t.is_member_choice)
+      order by neutral desc, type_name, r.name`, [storeIds]);
+}
+
+/** Types des repiquages donnés (pour les contrôles de minimum et de mélange neutre / adhérent). */
+export async function getRepiquageTypes(ids: number[]) {
+  return q<Repiquage>(
+    `select r.id, r.name, t.code, t.name type_name, t.is_min_by_repiquage_checked min_checked
+       from jc.repiquages r join jc.repiquage_types t on t.id = r.repiquage_type_id where r.id = any($1::bigint[])`, [ids]);
+}
+
+export async function getQuotas(ops: Operation[], storeIds: number[]): Promise<Quotas> {
+  const first = ops[0]?.id ?? 0;
+  const [zp, eng, asg] = await Promise.all([
+    q<{ operation_id: number; store_id: number; quantity: number }>(
+      `select operation_id, store_id, quantity from jc.primary_area where operation_id = any($1::bigint[]) and store_id = any($2::bigint[])`,
+      [ops.filter((o) => o.has_primary).map((o) => o.id), storeIds]),
+    q<{ store_id: number; quantity: number }>(`select store_id, quantity from jc.engagement where operation_id = $1 and store_id = any($2::bigint[])`, [first, storeIds]),
+    q<{ store_id: number; quantity: number }>(`select store_id, quantity from jc.assignment where operation_id = $1 and store_id = any($2::bigint[])`, [first, storeIds]),
+  ]);
+  return {
+    zp: Object.fromEntries(zp.map((r) => [`${r.store_id}_${r.operation_id}`, Number(r.quantity) || 0])),
+    eng: Object.fromEntries(eng.map((r) => [r.store_id, Number(r.quantity) || 0])),
+    asg: Object.fromEntries(asg.map((r) => [r.store_id, Number(r.quantity) || 0])),
+  };
 }
 
 export async function getOrder(uid: number, packId: number): Promise<Order | null> {
@@ -103,7 +96,7 @@ export async function getOrder(uid: number, packId: number): Promise<Order | nul
        from jc.order_pack where user_id = $1 and pack_id = $2 order by id desc limit 1`, [uid, packId]);
   if (!o) return null;
   const lines = await q<Line>(
-    `select opo.id opo_id, s.store_id, opo.operation_id, opo.no_order, r.id rep_link_id, r.repiquage_id,
+    `select opo.id opo_id, s.store_id, opo.operation_id, coalesce(opo.no_order, false) no_order, r.id rep_link_id, r.repiquage_id,
             coalesce(r.price, 0) price, coalesce(r.quantity_store, 0) qs, coalesce(r.quantity_primary_area, 0) qp,
             coalesce(r.quantity_other_area, 0) qo
        from jc.order_pack_store s join jc.order_pack_operation opo on opo.order_pack_store_id = s.id
@@ -113,7 +106,6 @@ export async function getOrder(uid: number, packId: number): Promise<Order | nul
   return { ...o, lines };
 }
 
-export type Delivery = { opo_id: number; type: number; delivery_point_id: number; quantity: number };
 async function getDeliveries(orderId: number) {
   return q<Delivery>(
     `select d.order_pack_operation_id opo_id, d.type, d.delivery_point_id, d.quantity
@@ -121,7 +113,6 @@ async function getDeliveries(orderId: number) {
       where opo.order_pack_id = $1`, [orderId]);
 }
 
-export type Billing = { company_id: number; amount: number };
 async function getBillings(orderId: number) {
   return q<Billing>(`select company_id, amount from jc.order_pack_billing where order_pack_id = $1`, [orderId]);
 }
@@ -142,6 +133,21 @@ export async function getPoints(storeIds: number[]) {
   return { own, distributors };
 }
 
+/** Choix de l'étape 2, comme l'outil d'origine : 1 = magasin (magasin, dépôt, autre), 2 = zone primaire (MEDIAPOST), 3 = distribution (tous les distributeurs). */
+export type DeliveryChoices = Record<1 | 2 | 3, { id: number; name: string; city: string | null }[]>;
+export async function getDeliveryChoices(storeIds: number[]): Promise<DeliveryChoices> {
+  const rows = await q<{ id: number; name: string; city: string | null; type_id: number; company: string | null }>(
+    `select distinct dp.id, dp.name, dp.city, dp.delivery_point_type_id type_id, dp.pdl_company company
+       from jc.delivery_points dp join jc.delivery_point_store dps on dps.delivery_point_id = dp.id
+      where dp.is_active and dps.store_id = any($1::bigint[]) order by dp.name`, [storeIds]);
+  const pick = (f: (r: (typeof rows)[number]) => boolean) => rows.filter(f).map(({ id, name, city }) => ({ id, name, city }));
+  return {
+    1: pick((r) => [2, 3, 4].includes(Number(r.type_id))),
+    2: pick((r) => Number(r.type_id) === 1 && r.company === "MEDIAPOST"),
+    3: pick((r) => Number(r.type_id) === 1),
+  };
+}
+
 export type Company = { id: number; name: string; code: string | null };
 export async function getCompanies(uid: number) {
   return q<Company>(
@@ -149,30 +155,24 @@ export async function getCompanies(uid: number) {
       where c.is_active order by c.name`, [uid]);
 }
 
-// ------------------------------------------------------------------ règles
-export const lineAmount = (op: Pick<Operation, "price_store" | "price_primary" | "price_complementary">, qs: number, qp: number, qo: number) =>
-  Math.round((qs * op.price_store + qp * op.price_primary + qo * op.price_complementary) * 100) / 100;
-
-/** Arrondi au colis supérieur, comme l'outil d'origine (rounded_by = « sup »). */
-export const roundUp = (n: number, pack: number | null) => (pack && pack > 1 && n > 0 ? Math.ceil(n / pack) * pack : n);
-
-export function stepStatus(order: Order | null, stores: Store[], ops: Operation[], deliveries: Delivery[], billings: Billing[]): Steps {
+/** Étapes terminées, comme l'outil d'origine : 1 = quantités validées, 2 et 3 = choix enregistrés. */
+export function stepStatus(order: Order | null, deliveries: Delivery[], billings: Billing[]): Steps {
   if (!order) return { s1: false, s2: false, s3: false, validated: false };
-  const s1 = order.no_order_all || stores.every((s) => ops.every((o) => order.lines.some((l) => l.store_id === s.id && l.operation_id === o.id)));
-  const active = order.lines.filter((l) => !l.no_order && l.qs + l.qp + l.qo > 0);
-  const sum = (opo: number, type: number) => deliveries.filter((d) => d.opo_id === opo && d.type === type).reduce((a, d) => a + d.quantity, 0);
-  const s2 = s1 && active.every((l) => sum(l.opo_id, 1) === l.qs && sum(l.opo_id, 2) === l.qp && sum(l.opo_id, 3) === l.qo);
-  const total = order.amount_repiquage + order.amount_options;
-  const billed = billings.reduce((a, b) => a + b.amount, 0);
-  const s3 = s1 && (total === 0 || Math.abs(billed - total) < 0.01);
-  return { s1, s2, s3, validated: s1 && s2 && s3 && !order.is_draft };
+  const s1 = !order.is_draft;
+  const s2 = s1 && (order.no_order_all || deliveries.length > 0);
+  const s3 = s1 && (order.no_order_all || billings.length > 0);
+  return { s1, s2, s3, validated: s1 && s2 && s3 };
 }
 
-/** Une étape est modifiable jusqu'à sa date butoir incluse (et tant que la campagne est ouverte). */
-export function isOpen(pack: Pack, deadline: string | null) {
-  const t = today();
-  return pack.validity_start_date <= t && (deadline ?? pack.validity_end_date) >= t && pack.validity_end_date >= t;
+/** Montant par défaut de chaque société : somme des montants de ses magasins dans la commande. */
+export async function defaultBillings(orderId: number) {
+  return q<{ company_id: number; amount: number }>(
+    `select s.company_id, sum(coalesce(ops.amount_repiquage, 0) + coalesce(ops.amount_options, 0)) amount
+       from jc.order_pack_store ops join jc.stores s on s.id = ops.store_id where ops.order_pack_id = $1 group by 1`, [orderId]);
 }
+
+/** Campagne close : plus aucune saisie possible pour l'adhérent. */
+export const isClosed = (pack: Pack) => pack.validity_end_date < today();
 
 /** Tout ce dont les écrans de commande ont besoin, en une fois. */
 export async function loadOrderContext(uid: number, slug: string) {
@@ -180,7 +180,7 @@ export async function loadOrderContext(uid: number, slug: string) {
   if (!pack) return null;
   const [ops, stores, order] = await Promise.all([getOperations(pack.id), getStores(uid), getOrder(uid, pack.id)]);
   const [deliveries, billings] = order ? await Promise.all([getDeliveries(order.id), getBillings(order.id)]) : [[], []];
-  return { pack, ops, stores, order, deliveries, billings, steps: stepStatus(order, stores, ops, deliveries, billings) };
+  return { pack, ops, stores, order, deliveries, billings, steps: stepStatus(order, deliveries, billings) };
 }
 
 // ------------------------------------------------------------------ informations adhérent

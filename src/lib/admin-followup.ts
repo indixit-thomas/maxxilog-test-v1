@@ -81,7 +81,7 @@ export async function loadFollowup(slug: string, packId?: number) {
     const order: Order | null = o ? { ...o, lines: lines.filter((l) => l.order_id === o.id) } : null;
     const myStores = stores.filter((s) => s.user_id === m.id);
     const myDel = deliveries.filter((d) => d.order_id === o?.id), myBill = billings.filter((b) => b.order_id === o?.id);
-    const steps = stepStatus(order, myStores, ops, myDel, myBill);
+    const steps = stepStatus(order, myDel, myBill);
     const mine = order?.lines.filter((l) => l.operation_id === op.id && !l.no_order) ?? [];
     return {
       user_id: m.id, civility: m.civility, name: m.name, surnames: m.surnames, code: m.code, email: m.email, phone: m.phone, mobile: m.mobile, version: m.version,
