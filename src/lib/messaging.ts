@@ -8,17 +8,15 @@ import { q } from "./jc";
  *  - "simulation" (par défaut) : rien ne part, chaque message est seulement enregistré dans le journal ;
  *  - "test" : tout part, mais vers MESSAGES_TEST_EMAIL / MESSAGES_TEST_PHONE (les adresses de l'historique sont fictives) ;
  *  - "reel" : envoi aux vrais destinataires.
- * Fournisseurs : BREVO_API_KEY (e-mail + SMS) ou RESEND_API_KEY (e-mail seul).
+ * Fournisseur : Brevo (BREVO_API_KEY), pour les e-mails et les SMS.
  */
-export type Mode = "simulation" | "test" | "reel";
+type Mode = "simulation" | "test" | "reel";
 
 export function messagingConfig() {
   const raw = (process.env.MESSAGES_MODE ?? "").toLowerCase();
   const mode: Mode = raw === "reel" || raw === "test" ? raw : "simulation";
-  const emailProvider = process.env.RESEND_API_KEY ? "Resend" : process.env.BREVO_API_KEY ? "Brevo" : null;
-  const smsProvider = process.env.BREVO_API_KEY ? "Brevo" : null;
   return {
-    mode, emailProvider, smsProvider,
+    mode, brevo: Boolean(process.env.BREVO_API_KEY),
     testEmail: process.env.MESSAGES_TEST_EMAIL || null,
     testPhone: process.env.MESSAGES_TEST_PHONE || null,
     from: process.env.MAIL_FROM || "Maxxilog <no-reply@maxxilog.fr>",
@@ -33,7 +31,7 @@ export function appUrl() {
 }
 
 /** Numéro au format international sans « + » (06 12 34 56 78 → 33612345678). */
-export function normalizePhone(p: string | null | undefined) {
+function normalizePhone(p: string | null | undefined) {
   if (!p) return null;
   let d = p.replace(/[^\d+]/g, "");
   if (d.startsWith("+")) d = d.slice(1);
@@ -48,39 +46,22 @@ function parseFrom(from: string) {
   return m ? { name: m[1] || undefined, email: m[2] } : { email: from.trim() };
 }
 
-async function providerEmail(to: string, subject: string, html: string) {
-  const cfg = messagingConfig();
-  if (process.env.RESEND_API_KEY) {
-    const r = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: cfg.from, to: [to], subject, html }),
-    });
-    if (!r.ok) throw new Error(`Resend ${r.status} : ${(await r.text()).slice(0, 200)}`);
-    return;
-  }
-  if (process.env.BREVO_API_KEY) {
-    const r = await fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: { "api-key": process.env.BREVO_API_KEY, "Content-Type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ sender: parseFrom(cfg.from), to: [{ email: to }], subject, htmlContent: html }),
-    });
-    if (!r.ok) throw new Error(`Brevo ${r.status} : ${(await r.text()).slice(0, 200)}`);
-    return;
-  }
-  throw new Error("Aucun fournisseur d'e-mail configuré (BREVO_API_KEY ou RESEND_API_KEY)");
+async function brevo(path: string, body: object) {
+  const key = process.env.BREVO_API_KEY;
+  if (!key) throw new Error("Brevo n'est pas configuré (BREVO_API_KEY)");
+  const r = await fetch(`https://api.brevo.com/v3/${path}`, {
+    method: "POST",
+    headers: { "api-key": key, "Content-Type": "application/json", accept: "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`Brevo ${r.status} : ${(await r.text()).slice(0, 200)}`);
 }
 
-async function providerSms(to: string, content: string) {
-  const cfg = messagingConfig();
-  if (!process.env.BREVO_API_KEY) throw new Error("Aucun fournisseur de SMS configuré (BREVO_API_KEY)");
-  const r = await fetch("https://api.brevo.com/v3/transactionalSMS/sms", {
-    method: "POST",
-    headers: { "api-key": process.env.BREVO_API_KEY, "Content-Type": "application/json", accept: "application/json" },
-    body: JSON.stringify({ sender: cfg.smsSender, recipient: to, content, type: "transactional" }),
-  });
-  if (!r.ok) throw new Error(`Brevo SMS ${r.status} : ${(await r.text()).slice(0, 200)}`);
-}
+const providerEmail = (to: string, subject: string, html: string) =>
+  brevo("smtp/email", { sender: parseFrom(messagingConfig().from), to: [{ email: to }], subject, htmlContent: html });
+
+const providerSms = (to: string, content: string) =>
+  brevo("transactionalSMS/sms", { sender: messagingConfig().smsSender, recipient: to, content, type: "transactional" });
 
 export type Outgoing = {
   email?: string | null;

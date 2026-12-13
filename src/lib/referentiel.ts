@@ -20,7 +20,7 @@ export type Entity = {
 
 const STORE_LINK_FIELD: Field = { name: "store_codes", label: "Magasins rattachés (codes, séparés par des espaces ou des virgules)", type: "textarea" };
 
-export const ENTITIES: Record<string, Entity> = {
+const ENTITIES: Record<string, Entity> = {
   societes: {
     slug: "societes", table: "companies", title: "Gestion des sociétés", singular: "une société",
     fields: [
@@ -128,7 +128,7 @@ export async function getOptions() {
 }
 
 /** Lit une valeur saisie (formulaire ou CSV) selon le type du champ. */
-export function parseValue(f: Field, raw: unknown): string | number | boolean | null {
+function parseValue(f: Field, raw: unknown): string | number | boolean | null {
   const s = raw == null ? "" : String(raw).trim();
   if (f.type === "bool") return ["on", "1", "oui", "true", "vrai", "x"].includes(s.toLowerCase());
   if (f.type === "select") return s ? Number(s) : null;
@@ -184,7 +184,7 @@ export async function saveRow(e: Entity, id: number | null, values: Record<strin
   return null;
 }
 
-export const headerOf = (f: Field) => (f.type === "select" ? `${f.label} (n°)` : f.label);
+const headerOf = (f: Field) => (f.type === "select" ? `${f.label} (n°)` : f.label);
 
 /** Lignes d'export CSV : les colonnes portent les libellés du formulaire (réutilisables à l'import). */
 export async function exportRows(e: Entity) {

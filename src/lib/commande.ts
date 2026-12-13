@@ -52,7 +52,7 @@ export async function getMemberPacks(uid: number) {
   };
 }
 
-export async function getMemberPack(uid: number, slug: string) {
+async function getMemberPack(uid: number, slug: string) {
   const [p] = await q<Pack>(
     `select ${PACK_COLS} from jc.pack p join jc.pack_user pu on pu.pack_id = p.id and pu.user_id = $1 where p.slug = $2`, [uid, slug]);
   return p ?? null;
@@ -114,7 +114,7 @@ export async function getOrder(uid: number, packId: number): Promise<Order | nul
 }
 
 export type Delivery = { opo_id: number; type: number; delivery_point_id: number; quantity: number };
-export async function getDeliveries(orderId: number) {
+async function getDeliveries(orderId: number) {
   return q<Delivery>(
     `select d.order_pack_operation_id opo_id, d.type, d.delivery_point_id, d.quantity
        from jc.order_pack_delivery d join jc.order_pack_operation opo on opo.id = d.order_pack_operation_id
@@ -122,7 +122,7 @@ export async function getDeliveries(orderId: number) {
 }
 
 export type Billing = { company_id: number; amount: number };
-export async function getBillings(orderId: number) {
+async function getBillings(orderId: number) {
   return q<Billing>(`select company_id, amount from jc.order_pack_billing where order_pack_id = $1`, [orderId]);
 }
 

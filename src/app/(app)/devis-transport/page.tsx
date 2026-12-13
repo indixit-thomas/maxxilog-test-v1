@@ -22,6 +22,7 @@ export default function Page() {
     <>
       <PageTitle dot={false}>Gestion des devis transport</PageTitle>
       <Card title="Gestion des devis transport" actions={<>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- téléchargement de fichier, pas une page */}
         <a href="/api/export/devis-transport" className="flex items-center gap-2 hover:underline"><FaDownload /> Export des devis transport</a>
         <ImportForm />
       </>}>

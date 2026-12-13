@@ -2,7 +2,7 @@ import "server-only";
 import { appUrl } from "./messaging";
 
 // Modèles d'e-mails et de SMS, repris des messages de la plateforme d'origine.
-export const esc = (s: unknown) =>
+const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 export const frDate = (d: string | null | undefined) => (d ? d.slice(0, 10).split("-").reverse().join("/") : "");
 const fmtInt = (n: number) => new Intl.NumberFormat("fr-FR").format(n);
@@ -28,7 +28,7 @@ export function layout(body: string, opts: { link?: { href: string; label: strin
 }
 
 export type Person = { civility?: string | null; name?: string | null; surnames?: string | null };
-export const hello = (p: Person) => {
+const hello = (p: Person) => {
   const civ = p.civility === "Mme" || p.civility === "Madame" ? "Madame" : p.civility ? "Monsieur" : "";
   return civ ? `Bonjour ${civ} ${p.name ?? ""}`.trim() : `Bonjour ${[p.surnames, p.name].filter(Boolean).join(" ")}`.trim();
 };
@@ -124,15 +124,6 @@ export function passwordReset(a: { person: Person; link: string; hours: number }
 <p>Vous avez demandé à modifier votre mot de passe sur l'application de gestion des imprimés publicitaires JouéClub.</p>
 <p>Ce lien est valable ${a.hours} heure${a.hours > 1 ? "s" : ""} et ne peut servir qu'une fois. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message : votre mot de passe actuel reste valable.</p>`,
       { link: { href: a.link, label: "Choisir un nouveau mot de passe" } }),
-  };
-}
-
-export function loginLinkMail(a: { person: Person; link: string; days: number }) {
-  return {
-    subject: "JouéClub catalogues / Votre lien de connexion",
-    html: layout(`<p>${esc(hello(a.person))},</p>
-<p>Voici votre lien de connexion directe à la plateforme de commandes Maxxilog. Il est valable ${a.days} jours.</p>`,
-      { link: { href: a.link, label: "Me connecter" } }),
   };
 }
 

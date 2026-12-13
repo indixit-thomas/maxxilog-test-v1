@@ -2,7 +2,7 @@ import "server-only";
 import { q, today } from "./jc";
 import { loadFollowup, type MemberFollowup } from "./admin-followup";
 import { getOperations, loadOrderContext } from "./commande";
-import { appUrl, sendMessage, type SendResult } from "./messaging";
+import { sendMessage, type SendResult } from "./messaging";
 import { memberLoginLink } from "./tokens";
 import * as T from "./mail-templates";
 
@@ -190,4 +190,3 @@ export async function runDailyReminders(day = today()) {
   return { day, log, results: all };
 }
 
-export const loginUrl = () => `${appUrl()}/connexion`;

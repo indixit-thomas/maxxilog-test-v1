@@ -5,7 +5,9 @@ import { q } from "./jc";
 import { appUrl } from "./messaging";
 
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
-export const LOGIN_DAYS = 14, RESET_HOURS = 2;
+// Comme l'original (MAGIC_LINK_VALIDITY=1) : un lien de connexion vaut 1 jour.
+const LOGIN_DAYS = 1;
+export const RESET_HOURS = 2;
 
 /** Crée un jeton (on ne garde que son empreinte) et renvoie sa valeur en clair. */
 export async function createToken(userId: number, purpose: "login" | "reset") {
@@ -31,7 +33,7 @@ export async function markUsed(id: number) {
 }
 
 /** Compte de connexion d'un adhérent d'origine : créé à la volée (sans mot de passe utilisable) s'il n'existe pas. */
-export async function ensureMemberAccount(jcUserId: number): Promise<number | null> {
+async function ensureMemberAccount(jcUserId: number): Promise<number | null> {
   const [u] = await q<{ id: number; actif: boolean }>(`select id, actif from public.users where jc_user_id = $1 and role = 'adherent'`, [jcUserId]);
   if (u) return u.actif ? u.id : null;
   const [m] = await q<{ email: string | null; name: string; surnames: string | null }>(

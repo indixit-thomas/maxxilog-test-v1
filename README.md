@@ -1,41 +1,38 @@
 # Maxxilog JouéClub — version de test
 
 Refonte de la plateforme de commande des opérations catalogues.
-Stack : **Next.js 16** (App Router) · **Drizzle ORM** · **Postgres (Neon)** · déploiement **Vercel**.
+Stack : **Next.js 16** (App Router) · **Postgres (Neon)** · **Brevo** (e-mails et SMS) · déploiement **Vercel**.
+
+## Données
+
+- Schéma `jc` : le modèle de l'application d'origine, avec l'historique anonymisé (requêtes SQL via `src/lib/jc.ts`).
+- Schéma `public` (Drizzle, `src/db/schema.ts`) : comptes d'accès, tentatives de connexion, liens de connexion, réglages des relances.
 
 ## Démarrer en local
 
 ```bash
 npm install
-cp .env.example .env.local   # renseigner DATABASE_URL
-npm run db:migrate           # crée les tables
-npm run db:seed              # données de test fictives
+cp .env.example .env.local   # renseigner DATABASE_URL et SESSION_SECRET
+npm run db:migrate
 npm run dev
 ```
 
-## Déployer (GitHub + Vercel + Neon)
+## Variables d'environnement (Vercel)
 
-1. Pousser ce dépôt sur GitHub.
-2. Sur Vercel : *Add New Project* → importer le dépôt.
-3. Onglet *Storage* du projet → *Neon* (Marketplace) : `DATABASE_URL` est ajoutée automatiquement.
-4. Ajouter la variable `APP_PASSWORD` (mot de passe de la version de test, authentification HTTP).
-5. Lancer une fois `npm run db:migrate` et `npm run db:seed` avec la `DATABASE_URL` de Neon (`vercel env pull .env.local`).
-
-## Écrans
-
-| Écran | État |
+| Variable | Rôle |
 |---|---|
-| Accueil, Tableau de bord | ✅ |
-| Catalogue : campagnes, opérations | ✅ |
-| Étape 1 : commandes et relances (filtre, actions groupées, export CSV) | ✅ |
-| Référentiel : magasins, sociétés | ✅ |
-| Utilisateurs : adhérents | ✅ |
-| Étapes 2, 3, 4, 6 · import campagne · points de livraison · repiquages · contacts externes · communication · devis transport | à venir |
+| `DATABASE_URL` | Neon (ajoutée par l'intégration) |
+| `SESSION_SECRET` | chiffrement des sessions |
+| `ADMIN_EMAIL` | premier administrateur |
+| `CRON_SECRET` | protège `/api/relances` (relances à 10 h et 17 h) |
+| `BREVO_API_KEY` | envoi des e-mails et SMS |
+| `MAIL_FROM`, `SMS_SENDER` | expéditeurs |
+| `MESSAGES_MODE` | `simulation` (défaut), `test` ou `reel` |
+| `MESSAGES_TEST_EMAIL`, `MESSAGES_TEST_PHONE` | destinataires du mode `test` |
 
 ## Structure
 
-- `src/db/schema.ts` — schéma (sociétés, magasins, adhérents, campagnes, opérations, commandes)
-- `src/lib/data.ts` — requêtes
-- `src/app/(app)/` — pages
-- `src/components/DataTable.tsx` — tableau (recherche, tri, pagination) commun à tous les écrans
-- `scripts/seed.ts` — données fictives
+- `src/app/(app)/` — espace administrateur
+- `src/app/espace/` — espace adhérent
+- `src/lib/` — accès aux données, règles de commande, messages
+- `scripts/import/` — anonymisation et chargement de l'historique (aucune donnée n'est versionnée)

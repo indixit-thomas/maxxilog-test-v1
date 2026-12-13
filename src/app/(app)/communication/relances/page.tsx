@@ -58,7 +58,7 @@ export default function Page() {
       <div className="space-y-6">
         <Card title="Fonctionnement">
           <div className="space-y-2 p-5 text-[14px] text-gray-700">
-            <p>Chaque matin, la plateforme relance par e-mail (et par SMS pour ceux qui l&apos;acceptent) les adhérents qui n&apos;ont pas terminé une étape, aux jours choisis avant chaque date butoir : commande, livraisons, facturation. Un adhérent qui a refusé de commander n&apos;est plus relancé.</p>
+            <p>Chaque jour à 10 h (et à 17 h pour ce qui ne serait pas encore parti), la plateforme relance par e-mail (et par SMS pour ceux qui l&apos;acceptent) les adhérents qui n&apos;ont pas terminé une étape, aux jours choisis avant chaque date butoir : commande, livraisons, facturation. Un adhérent qui a refusé de commander n&apos;est plus relancé.</p>
             <p>La veille de chaque relance, les administrateurs reçoivent un avis. Deux jours avant la fin des commandes et des livraisons, ils reçoivent la liste des adhérents en retard. Une même relance n&apos;est jamais envoyée deux fois.</p>
           </div>
           <RunNow />

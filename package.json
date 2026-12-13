@@ -10,8 +10,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
-    "db:seed": "tsx --env-file=.env.local scripts/seed.ts",
-    "vercel-build": "if [ -n \"$DATABASE_URL\" ]; then drizzle-kit migrate && tsx scripts/seed.ts --if-empty && tsx scripts/bootstrap-admin.ts; fi && next build"
+    "vercel-build": "if [ -n \"$DATABASE_URL\" ]; then drizzle-kit migrate && tsx scripts/bootstrap-admin.ts; fi && next build"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

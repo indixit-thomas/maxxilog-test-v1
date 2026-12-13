@@ -44,6 +44,7 @@ export default function Page({ searchParams }: PageProps<"/utilisateurs/adherent
     <>
       <PageTitle dot={false}>Gestion des adhérents</PageTitle>
       <Card className="mt-8" title="Liste des adhérents" actions={<>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- téléchargement de fichier, pas une page */}
         <a href="/api/export/adherents" className="flex items-center gap-2 hover:underline"><FaDownload className="text-gray-500" /> Export des adhérents</a>
         <Suspense><InactiveLink searchParams={searchParams} /></Suspense>
       </>}>

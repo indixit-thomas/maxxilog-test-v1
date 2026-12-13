@@ -11,7 +11,7 @@ const getTypeParser = ((oid: number, format?: "text" | "binary") =>
   parsers[oid] ?? types.getTypeParser(oid, format)) as typeof types.getTypeParser;
 
 const g = globalThis as unknown as { jcPool?: Pool };
-export const jcPool =
+const jcPool =
   g.jcPool ??
   new Pool({
     connectionString: process.env.DATABASE_URL,

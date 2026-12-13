@@ -14,8 +14,7 @@ async function Config() {
   return (
     <dl className="grid grid-cols-[260px_1fr] gap-y-2 p-5 text-[14px]">
       <dt className="text-gray-500">Mode (MESSAGES_MODE)</dt><dd><strong>{c.mode}</strong></dd>
-      <dt className="text-gray-500">Fournisseur e-mail</dt><dd>{yes(c.emailProvider, c.emailProvider ?? "")}</dd>
-      <dt className="text-gray-500">Fournisseur SMS</dt><dd>{yes(c.smsProvider, c.smsProvider ?? "")}</dd>
+      <dt className="text-gray-500">Brevo (BREVO_API_KEY), e-mails et SMS</dt><dd>{yes(c.brevo, "Configuré")}</dd>
       <dt className="text-gray-500">Expéditeur e-mail (MAIL_FROM)</dt><dd>{c.from}</dd>
       <dt className="text-gray-500">Expéditeur SMS (SMS_SENDER)</dt><dd>{c.smsSender}</dd>
       <dt className="text-gray-500">Adresse de test (MESSAGES_TEST_EMAIL)</dt><dd>{c.testEmail ?? "—"}</dd>

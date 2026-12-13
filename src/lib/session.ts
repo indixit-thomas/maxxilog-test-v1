@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { sealData, unsealData } from "iron-session";
 
-export const SESSION_COOKIE = "mx_session";
+const SESSION_COOKIE = "mx_session";
 const MAX_AGE = 60 * 60 * 8; // 8 h
 
 export type Session = { userId: number; role: "admin" | "adherent"; exp: number; /** admin : adhérent (jc) dont il consulte l'espace */ actAs?: number };
