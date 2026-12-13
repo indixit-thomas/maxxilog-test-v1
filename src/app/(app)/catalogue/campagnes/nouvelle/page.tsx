@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { PageTitle } from "@/components/ui";
+import { WizardTitle } from "../WizardTitle";
 import { requireAdmin } from "@/lib/auth";
 import { today } from "@/lib/jc";
 import { PackForm } from "../PackForm";
@@ -12,8 +12,8 @@ async function Form() {
 export default function Page() {
   return (
     <>
-      <PageTitle dot={false}>Ajout d&apos;une nouvelle campagne - Informations campagne</PageTitle>
-      <Suspense fallback={<p className="px-5">Chargement…</p>}><Form /></Suspense>
+      <WizardTitle progress={10}>Ajout d&apos;une nouvelle campagne - Informations campagne</WizardTitle>
+      <Suspense fallback={<p className="p-a">Chargement…</p>}><Form /></Suspense>
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { PageTitle } from "@/components/ui";
+import { WizardTitle } from "../WizardTitle";
 import { getPack } from "@/lib/admin-packs";
 import { today } from "@/lib/jc";
 import { PackForm } from "../PackForm";
@@ -15,8 +15,8 @@ async function Form({ params }: { params: PageProps<"/catalogue/campagnes/[id]">
 export default function Page({ params }: PageProps<"/catalogue/campagnes/[id]">) {
   return (
     <>
-      <PageTitle dot={false}>Modification d&apos;une campagne - Informations campagne</PageTitle>
-      <Suspense fallback={<p className="px-5">Chargement…</p>}><Form params={params} /></Suspense>
+      <WizardTitle progress={10}>Modification d&apos;une campagne - Informations campagne</WizardTitle>
+      <Suspense fallback={<p className="p-a">Chargement…</p>}><Form params={params} /></Suspense>
     </>
   );
 }

@@ -49,11 +49,18 @@ export async function getPackOperations(packId: number) {
       where op.pack_id = $1 order by op.is_master desc, o.id`, [packId]);
 }
 
-export type OpListRow = { id: number; slug: string; name: string; pack: string | null; validity_start_date: string | null; validity_end_date: string | null };
+export type OpListRow = {
+  id: number; slug: string; name: string; description: string | null; is_in_pack: boolean; packs: string | null; canceled: boolean;
+  start: string | null; order_deadline: string | null; delivery_request_deadline: string | null; end: string | null; launched: boolean;
+};
+/** Opérations pour « Gestion des opérations catalogues » (operation_admin/index.html.twig). */
 export async function listAllOperations() {
   await requireAdmin();
   return q<OpListRow>(
-    `select o.id, o.slug, o.name, o.operation_validity_start_date validity_start_date, o.operation_validity_end_date validity_end_date,
-            (select p.name from jc.operation_packs op join jc.pack p on p.id = op.pack_id where op.operation_id = o.id order by p.id desc limit 1) pack
+    `select o.id, o.slug, o.name, o.description, coalesce(o.is_in_pack, false) is_in_pack, coalesce(o.is_canceled, false) canceled,
+            (select string_agg(p.slug, ' ' order by p.id) from jc.operation_packs op join jc.pack p on p.id = op.pack_id where op.operation_id = o.id) packs,
+            to_char(o.operation_validity_start_date, 'YYYY-MM-DD') start, to_char(o.order_deadline, 'YYYY-MM-DD') order_deadline,
+            to_char(o.delivery_request_deadline, 'YYYY-MM-DD') delivery_request_deadline, to_char(o.operation_validity_end_date, 'YYYY-MM-DD') "end",
+            exists (select 1 from jc.operation_packs op where op.operation_id = o.id) launched
        from jc.operations o order by o.operation_validity_start_date desc nulls last, o.id desc`);
 }

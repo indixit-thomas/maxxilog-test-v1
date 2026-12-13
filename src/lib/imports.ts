@@ -49,11 +49,11 @@ export async function runImport(type: ImportType, operationId: number, table: st
   return rep;
 }
 
-export const importHistory = () => q<{ id: number; date: string; op: string; pack: string | null; type: string; nb_line: number; nb_success: number; nb_error: number }>(
-  `select i.id, to_char(i.created_at, 'DD/MM/YYYY HH24:MI') date, o.name op,
+export const importHistory = () => q<{ id: number; date: string; ts: string; slug: string | null; op: string; pack: string | null; type: string; nb_line: number; nb_success: number; nb_error: number }>(
+  `select i.id, to_char(i.created_at, 'DD/MM/YYYY HH24:MI:SS') date, to_char(i.created_at, 'YYYY-MM-DD HH24:MI:SS') ts, o.slug, o.name op,
           (select p.name from jc.operation_packs x join jc.pack p on p.id = x.pack_id where x.operation_id = o.id limit 1) pack,
           i.type, i.nb_line, i.nb_success, i.nb_error
-     from jc.pack_import i left join jc.operations o on o.id = i.operation_id order by i.id desc limit 50`);
+     from jc.pack_import i left join jc.operations o on o.id = i.operation_id order by i.id desc`);
 
 export const importableOperations = () => q<{ id: number; label: string; cat: string | null }>(
   `select o.id, o.name || coalesce(' — ' || p.name, '') label, p.operation_category cat

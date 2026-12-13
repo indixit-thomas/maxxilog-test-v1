@@ -28,13 +28,13 @@ export function GuideUpload() {
     router.refresh();
   }
   return (
-    <div className="px-8 py-5 text-[14px]">
-      <label className="block">Fichier PDF du guide
-        <input type="file" accept="application/pdf" disabled={!!busy} className="mt-2 block"
+    <div className="form-group">
+      <label className="form-control-label">Fichier PDF du guide
+        <input type="file" accept="application/pdf" disabled={!!busy} className="form-control"
           onChange={(e) => { void send(e.target.files?.[0]); e.target.value = ""; }} />
       </label>
-      {busy && <p className="mt-3 text-brand">{busy}…</p>}
-      {msg && <p role="status" className={`mt-3 ${msg.ok ? "text-[#16775f]" : "text-red"}`}>{msg.text}</p>}
+      {busy && <p className="text-primary m-t-sm">{busy}…</p>}
+      {msg && <p role="status" className={`m-t-sm ${msg.ok ? "text-success" : "text-danger"}`}>{msg.text}</p>}
     </div>
   );
 }

@@ -1,81 +1,100 @@
 "use client";
 import Link from "next/link";
 import { useActionState } from "react";
-import { FaInfoCircle } from "react-icons/fa";
 import { RichText } from "@/components/RichText";
+import { Alert } from "@/components/orig/Flash";
 import { savePack, type PackFormState } from "./actions";
 import type { PackRow } from "@/lib/admin-packs";
 
-const DATES: [keyof PackRow, string, string][] = [
-  ["validity_start_date", "Date d'Ouverture de la campagne", "Premier jour où les adhérents peuvent commander."],
-  ["order_deadline", "Date Butoir de Collecte des Commandes (Fin ÉTAPE 1)", "Dernier jour de saisie des quantités et repiquages."],
-  ["delivery_deadline", "Date Butoir Collecte des livraisons (Fin ÉTAPE 2)", "Dernier jour de choix des lieux de livraison."],
-  ["billing_deadline", "Date Butoir Collecte des préférence de facturation (Fin ÉTAPE 3)", "Dernier jour de répartition de la facturation."],
-  ["cadenced_deliveries_deadline", "Date Butoir Collecte des livraisons cadencée (Fin ÉTAPE 4)", "Facultatif : seulement si la campagne a des livraisons cadencées."],
-  ["options_deadline", "Date Butoir Collecte des options marketing (Fin ÉTAPE 5)", "Facultatif : seulement si la campagne propose des options."],
-  ["validity_end_date", "Date de Clôture de la campagne", "Après cette date, la campagne passe dans l'historique."],
+// Dates butoir, libellés et infobulles d'origine (pack_admin/_form_step1.html.twig).
+const DATES: [keyof PackRow, string, string, boolean][] = [
+  ["validity_start_date", "Date d'Ouverture de la campagne", "Date à partir de laquelle la collecte des données est activée", true],
+  ["order_deadline", "Date Butoir de Collecte des Commandes (Fin ÉTAPE 1)", "Date OFFICIELLE ultime de Collecte ÉTAPE 1", true],
+  ["delivery_deadline", "Date Butoir Collecte des livraisons (Fin ÉTAPE 2)", "Date OFFICIELLE ultime de Collecte ÉTAPE 2", false],
+  ["billing_deadline", "Date Butoir Collecte des préférence de facturation (Fin ÉTAPE 3)", "Date OFFICIELLE ultime de Collecte ÉTAPE 3", false],
+  ["cadenced_deliveries_deadline", "Date Butoir Collecte des livraisons cadencée (Fin ÉTAPE 4)", "Date OFFICIELLE ultime de Collecte ÉTAPE 4", false],
+  ["options_deadline", "Date Butoir Collecte des options marketing (Fin ÉTAPE 5)", "Date OFFICIELLE ultime de Collecte ÉTAPE 5", false],
+  ["validity_end_date", "Date de Clôture de la campagne", "Date de Clôture de collecte des données et archivage de la campagne", true],
 ];
 
-const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <section className="mx-5 mb-5 border border-gray-100">
-    <h2 className="mx-3 border-b border-gray-100 py-4 text-[15px] uppercase">{title}</h2>
-    <div className="px-3 py-4">{children}</div>
-  </section>
+function Box({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="box">
+      <div className="box-header"><h3>{title}</h3></div>
+      <div className="box-divider m-a-0" />
+      <div className="box-body p-v-md"><div className="row row-sm">{children}</div></div>
+    </div>
+  );
+}
+
+const Row = ({ id, label, children }: { id?: string; label: React.ReactNode; children: React.ReactNode }) => (
+  <div className="form-group row">
+    <label className="col-sm-3 form-control-label">{id ? <label htmlFor={id} className="required">{label}</label> : <legend className="col-form-label required">{label}</legend>}</label>
+    <div className="col-sm-9">{children}</div>
+  </div>
 );
 
 export function PackForm({ pack, today }: { pack: PackRow | null; today: string }) {
   const [state, action, pending] = useActionState<PackFormState, FormData>(savePack.bind(null, pack?.id ?? null), undefined);
   const v = (k: keyof PackRow) => state?.values?.[k] ?? (pack?.[k] as string | null) ?? "";
   return (
-    <form action={action}>
-      <div className="mx-0 mb-10 h-3 bg-gray-200"><div className="h-3 w-1/2 bg-brand" /></div>
-      <div className="bg-white py-5">
-        <Section title="Informations pack">
-          <div className="grid grid-cols-1 items-start gap-4 text-[14px] md:grid-cols-[420px_1fr]">
-            <label htmlFor="name" className="pt-2">Nom de la campagne</label>
-            <input id="name" name="name" defaultValue={v("name")} className="input w-full" required />
-            <label htmlFor="slug" className="pt-2">Slug de la campagne</label>
-            <input id="slug" name="slug" defaultValue={v("slug")} className="input w-full uppercase" required />
-            <span className="pt-1">Type de campagne</span>
-            <div className="flex gap-5">
-              {["a", "b", "c", "d"].map((t) => (
-                <label key={t} className="flex items-center gap-1"><input type="radio" name="operation_category" value={t} defaultChecked={v("operation_category") === t} /> Type {t.toUpperCase()}</label>
-              ))}
-            </div>
-            <span className="pt-2">Description de la campagne</span>
-            <RichText name="description" defaultValue={v("description")} />
-            <span className="pt-2">Description de l&apos;étape 1</span>
-            <RichText name="description_step1" defaultValue={v("description_step1")} />
-          </div>
-        </Section>
-        <Section title="Informations dates butoir">
-          <div className="max-w-[860px] space-y-4 text-[14px]">
-            {DATES.map(([k, label, help]) => {
-              const val = v(k);
-              const locked = !!pack && !!val && val < today;
-              return (
-                <label key={k} className="block">
-                  <span className="flex items-center justify-between">{label}<FaInfoCircle title={help} className="text-gray-600" /></span>
-                  <input type="date" name={k} defaultValue={val} readOnly={locked} className={`input mt-1 w-full ${locked ? "bg-gray-100" : ""}`}
-                    title={locked ? "Date passée : non modifiable" : undefined} />
+    <div className="padding">
+      <div className="box">
+        <div className="padding">
+          <form action={action} name="pack">
+            {state?.error && <Alert key={state.error} kind="danger">{state.error}</Alert>}
+            <Box title="INFORMATIONS PACK">
+              <div className="col-12">
+                <Row id="pack_name" label="Nom de la campagne"><input type="text" id="pack_name" name="name" required className="form-control" defaultValue={v("name")} /></Row>
+                <Row id="pack_slug" label="Slug de la campagne"><input type="text" id="pack_slug" name="slug" required className="form-control" defaultValue={v("slug")} /></Row>
+                <Row label="Type de campagne">
+                  <div id="pack_operationCategory">
+                    {["a", "b", "c", "d"].map((t, i) => (
+                      <div key={t} className="form-check form-check-inline">
+                        <input type="radio" id={`pack_operationCategory_${i}`} name="operation_category" required className="form-check-input has-value" value={t} defaultChecked={v("operation_category") === t} />{" "}
+                        <label className="form-check-label required radio-inline" htmlFor={`pack_operationCategory_${i}`}>Type {t.toUpperCase()}</label>
+                      </div>
+                    ))}
+                  </div>
+                </Row>
+                <Row label="Description de la campagne"><RichText name="description" defaultValue={v("description")} /></Row>
+                <Row label="Description de l'étape 1"><RichText name="description_step1" defaultValue={v("description_step1")} /></Row>
+              </div>
+            </Box>
+            <Box title="INFORMATIONS DATES BUTOIR">
+              <div className="col-6">
+                {DATES.map(([k, label, help, req]) => {
+                  const val = v(k);
+                  const locked = !!pack && !!val && val < today;
+                  return (
+                    <div key={k} className="form-group">
+                      <label htmlFor={`pack_${k}`} className={req ? "required" : undefined}>{label}</label>{" "}
+                      <i className="custom-tooltip fa fa-info-circle m-r" title={help} />
+                      <input type="date" id={`pack_${k}`} name={k} required={req} readOnly={locked} className="js-datepicker form-control" defaultValue={val}
+                        title={locked ? "Date passée : non modifiable" : undefined} />
+                    </div>
+                  );
+                })}
+              </div>
+            </Box>
+            <Box title="SONDAGE">
+              <div className="form-check">
+                <label className="md-switch">
+                  <input type="checkbox" id="pack_isSurveyEnabled" name="is_survey_enabled"
+                    defaultChecked={state?.values ? state.values.is_survey_enabled === "on" : !!pack?.is_survey_enabled} />
+                  <i className="indigo" />
+                  <label htmlFor="pack_isSurveyEnabled">Activation de l’étape de sondage dans le processus de commande</label>
                 </label>
-              );
-            })}
-          </div>
-        </Section>
-        <Section title="Sondage">
-          <label className="flex items-center gap-3 text-[14px]">
-            <input type="checkbox" name="is_survey_enabled" defaultChecked={state?.values ? state.values.is_survey_enabled === "on" : !!pack?.is_survey_enabled} className="h-4 w-4" />
-            Activation de l&apos;étape de sondage dans le processus de commande
-          </label>
-          <p className="mt-2 text-[12px] text-gray-500">si off alors pas sondage dans le processus de commande</p>
-        </Section>
-        {state?.error && <p role="alert" className="mx-5 bg-red/10 px-4 py-3 text-[14px] text-red">{state.error}</p>}
-        <div className="mx-5 mt-6 flex items-center justify-end gap-8 border-t border-gray-100 pt-6">
-          <Link href="/catalogue/campagnes" className="text-[14px]">Annuler</Link>
-          <button className="rounded-full bg-red px-6 py-3 text-[14px] text-white disabled:opacity-60" disabled={pending}>{pending ? "Enregistrement…" : "Enregistrer"}</button>
+                <small id="pack_isSurveyEnabled_help" className="form-text text-muted">si off alors pas sondage dans le processus de commande</small>
+              </div>
+            </Box>
+            <div className="modal-footer">
+              <Link href="/catalogue/campagnes"><button className="btn dark-white p-x-md" type="button">Annuler</button></Link>
+              <button type="submit" className="btn danger p-x-md btn" disabled={pending}>{pending ? "Enregistrement…" : "Enregistrer"}</button>
+            </div>
+          </form>
         </div>
       </div>
-    </form>
+    </div>
   );
 }
