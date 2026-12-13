@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { Flash } from "@/components/orig/Flash";
 import { getMember } from "@/lib/member";
+import { getCurrentUser } from "@/lib/auth";
+import { getMemberAccess } from "@/lib/admin-members";
 import { q } from "@/lib/jc";
 import { title } from "@/lib/text";
 import { DelegationForm, PrefsForm } from "./Forms";
@@ -10,6 +12,8 @@ const Note = () => <div className="note">Pour toute modification, merci de conta
 
 async function Content() {
   const m = await getMember();
+  // Identifiant de connexion réel : l'e-mail du compte (celui de l'adhérent quand un admin consulte son espace).
+  const login = m.asAdmin ? (await getMemberAccess(m.jcUserId))?.email ?? null : (await getCurrentUser()).email;
   const uid = m.jcUserId;
   const [[u], stores, reps, points] = await Promise.all([
     q<{ username: string; name: string; surnames: string | null; email: string | null; phone_number: string | null; cellphone: string | null; fax: string | null;
@@ -69,9 +73,12 @@ async function Content() {
           <h2>Accès au compte</h2>
           <div className="box p-a-md"><div className="row">
             <div className="col-md-8">
-              Afin de vous connecter à votre compte, l&apos;identifiant <b>{u.username}</b> vous a été attribué automatiquement par le système.<br /><br />
-              Vous pouvez cependant <strong>modifier votre mot de passe</strong> en{" "}
-              {m.asAdmin ? <b className="bleu">cliquant ici.</b> : <Link href="/mon-compte" className="bleu"><b>cliquant ici.</b></Link>}
+              {login
+                ? <>Afin de vous connecter à votre compte, l&apos;identifiant <b>{login}</b> vous a été attribué automatiquement par le système.<br /><br /></>
+                : <>Cet adhérent n&apos;a pas encore d&apos;accès à la plateforme.<br /><br /></>}
+              {m.asAdmin
+                ? <>Pour lui créer un accès ou réinitialiser son mot de passe, <Link href={`/utilisateurs/adherents/${m.jcUserId}`} className="bleu"><b>ouvrez sa fiche adhérent.</b></Link></>
+                : <>Vous pouvez cependant <strong>modifier votre mot de passe</strong> en <Link href="/mot-de-passe" className="bleu"><b>cliquant ici.</b></Link></>}
             </div>
             <div className="col-md-4 text-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
