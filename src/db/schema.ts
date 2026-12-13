@@ -1,4 +1,6 @@
-import { pgTable, serial, text, integer, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, timestamp, customType } from "drizzle-orm/pg-core";
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
 // ---------------------------------------------------------------- comptes d'accès
 export const users = pgTable("users", {
@@ -51,4 +53,13 @@ export const reminderSettings = pgTable("reminder_settings", {
 export const messageDedup = pgTable("message_dedup", {
   key: text("key").primaryKey(),
   at: timestamp("at").notNull().defaultNow(),
+});
+
+// ---------------------------------------------------------------- visuels de couverture des opérations
+// Le nom est celui enregistré dans jc.operations.image (noms d'origine conservés pour l'historique).
+export const visuals = pgTable("visuals", {
+  name: text("name").primaryKey(),
+  mime: text("mime").notNull(),
+  data: bytea("data").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });

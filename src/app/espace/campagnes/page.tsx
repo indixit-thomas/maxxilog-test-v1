@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { PageTitle, Band, fmtDate } from "@/components/ui";
 import { StepCards } from "@/components/espace/StepCards";
 import { OperationSheet } from "@/components/espace/OperationSheet";
+import { Cover } from "@/components/Cover";
 import { getMember } from "@/lib/member";
 import { getMemberPacks, loadOrderContext } from "@/lib/commande";
 
@@ -17,6 +18,11 @@ async function PackBlock({ uid, slug }: { uid: number; slug: string }) {
         <span className="ml-3 text-[15px] font-normal opacity-90">du {fmtDate(pack.validity_start_date)} au {fmtDate(pack.validity_end_date)}</span>
       </Band>
       {pack.description && <div className="prose max-w-none px-5 pt-4 text-[14px]" dangerouslySetInnerHTML={{ __html: pack.description }} />}
+      {ops.some((o) => o.image) && (
+        <div className="flex flex-wrap gap-6 px-5 pt-5">
+          {ops.map((o) => <figure key={o.id} className="text-center"><Cover image={o.image} name={o.name} className="h-[180px]" /><figcaption className="mt-1 text-[13px]">{o.name}</figcaption></figure>)}
+        </div>
+      )}
       <StepCards pack={pack} steps={steps} />
       {order && !order.is_draft && <p className="px-5 pb-2 text-[14px] font-semibold text-teal">Commande validée{order.updated_at ? ` (dernière modification le ${order.updated_at})` : ""}.</p>}
       {order?.no_order_all && <p className="px-5 pb-2 text-[14px] text-gray-600">Vous avez indiqué ne pas commander sur cette campagne.</p>}

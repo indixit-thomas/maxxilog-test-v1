@@ -3,6 +3,8 @@ import { Card, PageTitle } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { IMPORT_TYPES, importHistory, importableOperations } from "@/lib/imports";
 import { ImportForm } from "./ImportForm";
+import { VisualImport } from "./VisualImport";
+import { q } from "@/lib/jc";
 
 async function Form() {
   await requireAdmin();
@@ -27,6 +29,16 @@ async function History() {
   );
 }
 
+async function VisualStatus() {
+  await requireAdmin();
+  const [r] = await q<{ total: number; missing: number }>(
+    `select count(distinct o.image)::int total, count(distinct o.image) filter (where v.name is null)::int missing
+       from jc.operations o left join public.visuals v on v.name = o.image where o.image is not null`);
+  return <p className="px-8 pt-5 text-[13px] text-gray-600">
+    Visuels de l&apos;historique : {r.total - r.missing} / {r.total} présents.{r.missing ? ` Il en manque ${r.missing} : envoyez les fichiers du dossier « public/images/uploads/operations/images » de l'ancien outil, sans les renommer.` : ""}
+  </p>;
+}
+
 export default function Page() {
   return (
     <>
@@ -35,6 +47,11 @@ export default function Page() {
         <Card title="Nouvel import">
           <p className="px-8 pt-5 text-[13px] text-gray-600">Comme dans l&apos;outil d&apos;origine : une ligne par magasin (code magasin), mise à jour si le magasin a déjà une valeur pour l&apos;opération. Les engagements servent aux campagnes de type C, les affectations aux campagnes de type D, les zones primaires aux opérations avec zone primaire.</p>
           <Suspense fallback={<p className="p-6">Chargement…</p>}><Form /></Suspense>
+        </Card>
+        <Card title="Visuels de couverture de l'historique">
+          <Suspense fallback={<p className="p-6">Chargement…</p>}><VisualStatus /></Suspense>
+          <VisualImport />
+          <p className="px-8 pb-5 text-[13px] text-gray-600">Pour une nouvelle opération, ajoutez le visuel directement dans sa fiche (Catalogue → Gestion des campagnes → opérations).</p>
         </Card>
         <Card title="Historique des imports"><Suspense fallback={<p className="p-6">Chargement…</p>}><History /></Suspense></Card>
       </div>

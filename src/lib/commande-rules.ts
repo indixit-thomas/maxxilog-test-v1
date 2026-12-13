@@ -21,6 +21,8 @@ export type Operation = {
   has_primary: boolean; has_complementary: boolean; cfg_no_order: boolean; has_cadenced: boolean;
   /** étape 5 : l'adhérent indique s'il veut être contacté pour les options Carte Magique */
   has_contact: boolean;
+  /** visuel de couverture */
+  image: string | null;
   catalog_delivery_start_date: string | null; catalog_delivery_end_date: string | null;
   /** paramètres de l'opération */
   has_repiquage: boolean; from_hq: boolean; hq_repiquage_id: number | null; hq_repiquage: string | null; is_order_not_mandatory: boolean;

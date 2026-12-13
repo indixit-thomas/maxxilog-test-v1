@@ -1,6 +1,7 @@
 import "server-only";
 import { requireAdmin } from "./auth";
 import { q } from "./jc";
+import { IMAGE_SQL } from "./visuals";
 import { cadencedOp, getOperations, stepStatus, type Billing, type Cadence, type Delivery, type Line, type Order, type Pack, type Steps, type Store } from "./commande";
 
 export type MemberFollowup = {
@@ -37,7 +38,7 @@ export async function getFollowup(slug: string, packId?: number) {
 
 /** Même chose sans contrôle d'accès : réservé aux traitements serveur (relances automatiques). */
 export async function loadFollowup(slug: string, packId?: number) {
-  const [op] = await q<{ id: number; name: string; slug: string }>(`select id, name, slug from jc.operations where slug = $1`, [slug]);
+  const [op] = await q<{ id: number; name: string; slug: string; image: string | null }>(`select o.id, o.name, o.slug, ${IMAGE_SQL()} from jc.operations o where o.slug = $1`, [slug]);
   if (!op) return null;
   const [pack] = await q<Pack>(
     `select p.id, p.name, p.slug, p.description, p.description_step1, p.validity_start_date, p.validity_end_date, p.order_deadline,

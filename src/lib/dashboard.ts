@@ -1,6 +1,7 @@
 import "server-only";
 import { requireAdmin } from "./auth";
 import { q, today } from "./jc";
+import { IMAGE_SQL } from "./visuals";
 import { getFollowup } from "./admin-followup";
 
 // Tableau de bord admin, calqué sur l'outil d'origine (DashboardController / DashboardPackService / DashboardStatisticsService).
@@ -9,7 +10,7 @@ export type DashPack = {
   id: number; name: string; slug: string; validity_start_date: string; validity_end_date: string; operation_category: string | null;
   order_deadline: string | null; delivery_deadline: string | null; billing_deadline: string | null; cadenced_deliveries_deadline: string | null; options_deadline: string | null;
 };
-type Op = { id: number; slug: string; name: string; parent_id: number | null; is_canceled: boolean; end: string | null };
+type Op = { id: number; slug: string; name: string; parent_id: number | null; is_canceled: boolean; end: string | null; image: string | null };
 
 /** Versions de catalogue, dans l'ordre d'affichage de l'outil d'origine. */
 const VERSIONS = ["METROPOLE", "GUAD/MART", "SANS PRIX", "BELGIQUE", "REUNION"];
@@ -60,7 +61,7 @@ export async function getDashboard() {
   const current = await q<DashPack>(`select ${PACK_COLS} from jc.pack where validity_end_date >= $1 order by validity_end_date desc, id desc`, [t]);
   // Opérations terminées : celles des campagnes closes et les anciennes opérations hors campagne, de la plus récente à la plus ancienne.
   const closed = await q<Op & { pack_id: number | null }>(
-    `select distinct on (o.id) o.id, o.slug, o.name, o.parent_id, coalesce(o.is_canceled, false) is_canceled,
+    `select distinct on (o.id) o.id, o.slug, o.name, o.parent_id, coalesce(o.is_canceled, false) is_canceled, ${IMAGE_SQL()},
             coalesce(o.operation_validity_end_date, p.validity_end_date)::text "end", p.id pack_id
        from jc.operations o left join jc.operation_packs op on op.operation_id = o.id left join jc.pack p on p.id = op.pack_id
       where (p.id is not null and p.validity_end_date < $1)
@@ -73,7 +74,7 @@ export async function getDashboard() {
 /** Bloc d'une campagne en cours : étapes (au niveau de la campagne) et chiffres par opération. */
 export async function getPackDashboard(pack: DashPack) {
   const ops = await q<Op & { has_cadenced: boolean; has_contact: boolean; engagements: number; assignments: number }>(
-    `select o.id, o.slug, o.name, o.parent_id, coalesce(o.is_canceled, false) is_canceled, o.operation_validity_end_date::text "end",
+    `select o.id, o.slug, o.name, o.parent_id, coalesce(o.is_canceled, false) is_canceled, o.operation_validity_end_date::text "end", ${IMAGE_SQL()},
             coalesce(o.has_cadenced_deliveries, false) and coalesce(c.has_cadenced_deliveries, false) has_cadenced,
             coalesce(c.is_contact_for_options_enabled, false) has_contact,
             (select count(*) from jc.engagement e where e.operation_id = o.id)::int engagements,

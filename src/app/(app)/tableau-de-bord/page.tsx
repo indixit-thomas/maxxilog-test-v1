@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { Cover } from "@/components/Cover";
 import { connection } from "next/server";
 import { FaCubes, FaMapMarkerAlt, FaEuroSign, FaTruck, FaStar, FaChartLine, FaEye, FaDownload, FaChevronDown } from "react-icons/fa";
 import { Band, PageTitle, fmtDate, fmtNum } from "@/components/ui";
@@ -43,7 +44,7 @@ async function PackBlock({ pack, today }: { pack: DashPack; today: string }) {
     <div className="mb-10">
       <h3 className="mb-4 text-[22px] text-brand">{pack.name}</h3>
       <div className="flex flex-wrap gap-6 border-y border-gray-100 py-3">
-        {d.ops.map((o) => <h4 key={o.id} className="text-[16px] font-medium">{o.name}</h4>)}
+        {d.ops.map((o) => <div key={o.id} className="flex flex-col items-start gap-2"><Cover image={o.image} name={o.name} /><h4 className="text-[16px] font-medium">{o.name}</h4></div>)}
         {!d.ops.length && <p className="text-gray-600">Aucune opération dans cette campagne pour l&apos;instant. <Link href={`/catalogue/campagnes/${pack.id}/operations`} className="text-brand underline">Ajouter une opération</Link></p>}
       </div>
       {d.alerts.map((a) => <p key={a} className="mt-4 bg-red/10 px-4 py-3 text-[14px] font-semibold text-red">{a}</p>)}
@@ -106,7 +107,9 @@ async function PackBlock({ pack, today }: { pack: DashPack; today: string }) {
 async function ClosedOp({ op }: { op: Awaited<ReturnType<typeof getDashboard>>["closed"][number] }) {
   const f = await getClosedFigures(op);
   return (
-    <div className="border border-gray-100 p-6">
+    <div className="flex gap-6 border border-gray-100 p-6">
+      <Cover image={op.image} name={op.name} className="hidden h-[190px] md:block" />
+      <div className="flex-1">
       <h3 className="text-[20px]">{op.name}</h3>
       <p className={`mt-2 text-[14px] ${op.is_canceled ? "font-semibold text-red" : "text-gray-600"}`}>
         {op.is_canceled ? "Cette opération est annulée !" : "Cette opération est terminée !"}
@@ -117,6 +120,7 @@ async function ClosedOp({ op }: { op: Awaited<ReturnType<typeof getDashboard>>["
           ["Variation Commande d’exemplaires N-1", ex(f.qte - f.n1)]].map(([t, v]) => (
           <div key={t} className="bg-[#f2f2f2] px-4 py-4"><p>{t}</p><p className="mt-2 font-bold text-brand">{v}</p></div>
         ))}
+      </div>
       </div>
     </div>
   );

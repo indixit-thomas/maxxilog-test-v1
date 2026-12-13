@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { FaDownload } from "react-icons/fa";
 import { PageTitle, Soon } from "@/components/ui";
 import { Gauge } from "@/components/Gauge";
+import { Cover } from "@/components/Cover";
 import { getFollowup, status1, stepLabel } from "@/lib/admin-followup";
 import { Step1, Step2, Step3, Step4, Step5, Step6, type Row } from "./Followup";
 
@@ -47,9 +48,9 @@ async function Content({ params }: { params: Promise<{ slug: string; etape: stri
     <>
       <PageTitle>{ETAPES[etape]}</PageTitle>
       <div className="bg-white px-10 pt-12 pb-12">
-        <div className="mx-10 border-y border-gray-100 py-2">
-          <p className="mt-4 mb-2 text-[24px]">{op.name}</p>
-          <p className="mb-2 text-[14px] text-gray-500">{op.slug}</p>
+        <div className="mx-10 flex items-center gap-6 border-y border-gray-100 py-2">
+          <Cover image={op.image} name={op.name} className="my-2 h-[110px]" />
+          <div><p className="mt-4 mb-2 text-[24px]">{op.name}</p><p className="mb-2 text-[14px] text-gray-500">{op.slug}</p></div>
         </div>
         <div className="mt-4 flex flex-wrap justify-between gap-6">
           <div className="space-y-7">

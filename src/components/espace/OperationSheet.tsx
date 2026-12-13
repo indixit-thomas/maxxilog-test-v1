@@ -1,5 +1,6 @@
 import { fmtDate, fmtNum } from "@/components/ui";
 import type { Operation } from "@/lib/commande";
+import { Cover } from "@/components/Cover";
 
 const eur = (n: number) => n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 4 }) + " €";
 
@@ -24,12 +25,17 @@ export function OperationSheet({ op }: { op: Operation }) {
   return (
     <div className="mt-3 border border-gray-200">
       <p className="bg-gray-50 px-4 py-2 font-semibold">{op.name}</p>
-      {op.description && <div className="px-4 pt-3 text-[14px]" dangerouslySetInnerHTML={{ __html: op.description }} />}
-      <dl className="grid grid-cols-1 gap-x-8 px-4 py-3 text-[14px] md:grid-cols-2">
-        {rows.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-4 border-b border-gray-100 py-1"><dt className="text-gray-500">{k}</dt><dd className="text-right">{v}</dd></div>
-        ))}
-      </dl>
+      <div className="flex flex-col gap-4 md:flex-row">
+        {op.image && <div className="px-4 pt-3"><Cover image={op.image} name={op.name} className="h-[260px]" /></div>}
+        <div className="flex-1">
+          {op.description && <div className="px-4 pt-3 text-[14px]" dangerouslySetInnerHTML={{ __html: op.description }} />}
+          <dl className="grid grid-cols-1 gap-x-8 px-4 py-3 text-[14px] md:grid-cols-2">
+            {rows.map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-4 border-b border-gray-100 py-1"><dt className="text-gray-500">{k}</dt><dd className="text-right">{v}</dd></div>
+            ))}
+          </dl>
+        </div>
+      </div>
     </div>
   );
 }

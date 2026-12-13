@@ -33,6 +33,19 @@ export function OperationForm({ op, packId, back }: { op: Partial<OpForm>; packI
         {field("operation_validity_end_date", "Fin de validité du catalogue", "date")}
         {field("distributor_delivery_date", "Livraison distributeurs", "date")}
       </Section>
+      <Section title="Visuel de couverture">
+        <div>
+          {op.image
+            ? <img src={`/visuels/${encodeURIComponent(op.image)}`} alt={`Couverture ${op.name ?? ""}`} className="max-h-[220px] border border-gray-100" />
+            : <p className="text-gray-500">Aucun visuel pour l&apos;instant.</p>}
+        </div>
+        <div className="md:col-span-2 space-y-3">
+          <label className="block">{op.image ? "Remplacer le visuel" : "Ajouter un visuel"} (JPEG, PNG ou WebP, 4 Mo maximum)
+            <input type="file" name="image_file" accept="image/jpeg,image/png,image/webp" className="mt-1 block w-full" />
+          </label>
+          {op.image && <label className="flex items-center gap-2"><input type="checkbox" name="image_remove" className="h-4 w-4" />Retirer le visuel</label>}
+        </div>
+      </Section>
       <Section title="Caractéristiques techniques">
         {field("nb_pages", "Nombre de pages", "number")}
         {field("format_width", "Largeur (mm)", "number")}

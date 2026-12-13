@@ -1,5 +1,6 @@
 import "server-only";
 import { q, today } from "./jc";
+import { IMAGE_SQL } from "./visuals";
 
 export * from "./commande-rules";
 import { cadencedOp, type Billing, type Cadence, type Delivery, type Operation, type Order, type Pack, type Quotas, type Quotes, type Repiquage, type Store, type Steps, type Line } from "./commande-rules";
@@ -37,7 +38,7 @@ export async function getOperations(packId: number) {
                         from jc.operation_price_decreasing d where d.operation_price_simple_id = ps.id), '[]') tiers,
             coalesce(c.is_primary_area, false) has_primary, coalesce(c.complementary_quantity, false) has_complementary,
             coalesce(c.is_order_not_mandatory, false) cfg_no_order, (coalesce(o.has_cadenced_deliveries, false) and coalesce(c.has_cadenced_deliveries, false)) has_cadenced,
-            coalesce(c.is_contact_for_options_enabled, false) has_contact,
+            coalesce(c.is_contact_for_options_enabled, false) has_contact, ${IMAGE_SQL()},
             o.catalog_delivery_start_date, o.catalog_delivery_end_date,
             coalesce(o.has_repiquage, false) has_repiquage, coalesce(o.is_repiquage_from_hq, false) from_hq,
             o.repiquage_id hq_repiquage_id, r.name hq_repiquage, coalesce(o.is_order_not_mandatory, false) is_order_not_mandatory

@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth";
 import { getPack } from "@/lib/admin-packs";
 import { q, tx } from "@/lib/jc";
 import { sanitizeHtml } from "@/lib/html";
+import { checkVisual, newVisualName, storeVisual } from "@/lib/visuals";
 
 export type OpFormState = { error?: string; values?: Record<string, string> } | undefined;
 
@@ -18,7 +19,7 @@ const FLAGS = ["has_repiquage", "is_repiquage_from_hq", "is_primary_area", "comp
 /** Création d'une opération dans une campagne (packId) ou modification (opId). */
 export async function saveOperation(opId: number | null, packId: number | null, _: OpFormState, form: FormData): Promise<OpFormState> {
   await requireAdmin();
-  const values = Object.fromEntries([...form.entries()].map(([k, v]) => [k, String(v)]));
+  const values = Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string").map(([k, v]) => [k, String(v)]));
   const fail = (error: string) => ({ error, values });
   const name = values.name?.trim(), slug = values.slug?.trim().toUpperCase();
   if (!name) return fail("Le nom de l'opération est obligatoire.");
@@ -36,6 +37,10 @@ export async function saveOperation(opId: number | null, packId: number | null, 
     n[k] = v;
   }
   if (!n.nb_by_package) return fail("Le colisage (exemplaires par colis) est obligatoire.");
+  const file = form.get("image_file");
+  const upload = file instanceof File && file.size > 0 ? file : null;
+  const bad = upload && checkVisual(upload);
+  if (bad) return fail(bad);
   const f = Object.fromEntries(FLAGS.map((k) => [k, values[k] === "on"])) as Record<(typeof FLAGS)[number], boolean>;
   const dates = ["operation_validity_start_date", "operation_validity_end_date", "distributor_delivery_date"].map((k) => values[k] || null);
   if (dates.some((d) => d && !/^\d{4}-\d{2}-\d{2}$/.test(d))) return fail("Date invalide.");
@@ -105,6 +110,15 @@ export async function saveOperation(opId: number | null, packId: number | null, 
         [oid, ...cfg, mode, type === "d" ? "none" : mode, type === "c", type === "d", type.toUpperCase(), type === "d" ? '["FREE"]' : '["FIXE"]']);
     return oid;
   });
+
+  // Visuel de couverture : nouveau fichier, ou retrait
+  if (upload) {
+    const vname = newVisualName(slug, upload);
+    await storeVisual(vname, upload);
+    await q(`update jc.operations set image = $2, image_name = $3, updated_at = now() where id = $1`, [id, vname, upload.name.slice(0, 255)]);
+  } else if (values.image_remove === "on") {
+    await q(`update jc.operations set image = null, image_name = null, updated_at = now() where id = $1`, [id]);
+  }
 
   redirect(pack ? `/catalogue/campagnes/${pack.id}/operations` : `/catalogue/operations/${id}`);
 }
