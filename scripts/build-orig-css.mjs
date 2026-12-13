@@ -11,6 +11,7 @@ const files = [
   "css/lib/bootstrap/dist/css/bootstrap.min.css",
   "css/lib/bootstrap-additions/dist/bootstrap-additions.min.css",
   "js/lib/jquery/plugins/integration/bootstrap/4/dataTables.bootstrap4.min.css",
+  "lib/datatables/responsive.dataTables.min.css",
   "css/theme/app.css",
   "css/custom.css",
   "css/app.css",

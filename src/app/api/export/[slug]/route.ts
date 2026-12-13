@@ -7,7 +7,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/export/[slug]">)
   const { slug } = await ctx.params;
   if (slug === "adherents") {
     const { listAdminMembers } = await import("@/lib/admin-members");
-    const rows = (await listAdminMembers(true)).map((r) => ({ "Id adhérent": r.code, Nom: r.name, "Prénoms": r.surnames, "E-mail": r.email,
+    const rows = (await listAdminMembers()).map((r) => ({ "Id adhérent": r.code, Nom: r.name, "Prénoms": r.surnames, "E-mail": r.email,
       "Zone géographique": r.zone, "Accepte e-mail": r.accept_email ? 1 : 0, "Accepte sms": r.accept_sms ? 1 : 0, Actif: r.is_active ? 1 : 0,
       "Nbre Mag.": r.mags.length, Magasins: r.mags.map((m) => m.name).join(", ") }));
     return new Response(toCsv(rows), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="adherents.csv"' } });

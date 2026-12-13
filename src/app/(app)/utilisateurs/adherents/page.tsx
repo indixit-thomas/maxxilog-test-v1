@@ -2,29 +2,37 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { Card, PageTitle } from "@/components/ui";
 import { DataTable } from "@/components/DataTable";
-import { listAdminMembers, listMemberCompaniesStores } from "@/lib/admin-members";
+import { department, listAdminMembers, listMemberCompaniesStores } from "@/lib/admin-members";
 import { requireAdmin } from "@/lib/auth";
 import { membersToInvite } from "@/lib/invitations";
 import { WelcomeAll } from "./WelcomeAll";
+import { AcceptSwitch } from "./AcceptSwitch";
 
-/** Interrupteur « md-switch » de l'original (lecture seule ici : la préférence se modifie dans la fiche). */
-const Switch = ({ on, label }: { on: boolean; label: string }) => (
-  <label className="md-switch" title={label}><input className="has-value" type="checkbox" checked={on} readOnly disabled aria-label={label} /><i className="green" /></label>
-);
 const div = <div className="box-divider m-a-0" />;
 
+// Colonnes et priorités « responsive » de l'original (templates/user/members.html.twig, js/pages/members.js).
+const COLS: [string, number, boolean?][] = [
+  ["Id adhérent", 1], ["Nom", 2], ["Prénoms", 3], ["Nbre Mag.", 4], ["Mag. 1", 5], ["CP Mag. 1", 6], ["Mag. 2", 7], ["CP Mag. 2", 9],
+  ["Mag. 3", 10], ["CP Mag. 3", 11], ["Mag. 4", 100], ["CP Mag. 4", 101], ["Mag. 5", 102], ["CP Mag. 5", 103], ["Tel", 104], ["Fax", 105],
+  ["Port", 106], ["Email", 107], ["Identifiant", 108], ["Zone géographique", 12], ["Version de catalogue", 109], ["Mail", 13, false],
+  ["SMS", 14, false], ["Actif", 15], ["Peut commander", 110], ["", 16, false],
+];
+
 async function Adh({ searchParams }: { searchParams: PageProps<"/utilisateurs/adherents">["searchParams"] }) {
-  const { inactifs } = await searchParams;
-  const rows = await listAdminMembers(inactifs === "1");
+  const { filtre } = await searchParams;
+  const rows = await listAdminMembers(filtre === "actifs");
   return (
-    <DataTable cols={["Id adhérent", "Nom", "Prénoms", "Nbre Mag.", "Mag. 1", "CP Mag. 1", "Mag. 2", "CP Mag. 2", "Mag. 3", "CP Mag. 3", "Mag. 4", "CP Mag. 4", "Zone géographique", "Mail", "SMS", "Actif", ""].map((label) => ({ label }))}
+    <DataTable cols={COLS.map(([label, , sortable]) => ({ label, sortable }))} responsive={COLS.map(([, p]) => p)}
       rows={rows.map((r) => {
-        const mags = [0, 1, 2, 3].flatMap((i) => [r.mags[i]?.name ?? "", r.mags[i]?.zip ?? ""]);
+        const mags = [0, 1, 2, 3, 4].flatMap((i) => [r.mags[i]?.name ?? "", r.mags[i] ? department(r.mags[i].zip) : ""]);
+        const text = [r.code, r.name, r.surnames, r.mags.length, ...mags, r.phone ?? "", r.fax ?? "", r.cellphone ?? "", r.email ?? "", r.username,
+          r.zone ?? "", r.version ?? ""];
         return {
-          key: r.id, search: `${r.code} ${r.name} ${r.surnames} ${mags.join(" ")}`,
-          sort: [r.code, r.name, r.surnames, r.mags.length, ...mags, r.zone ?? "", +r.accept_email, +r.accept_sms, +r.is_active, ""],
-          cells: [r.code, r.name, r.surnames, r.mags.length, ...mags, r.zone ?? "", <Switch key="m" on={r.accept_email} label="E-mail" />, <Switch key="s" on={r.accept_sms} label="SMS" />,
-            r.is_active ? "Oui" : "Non", <Link key="e" className="edit" href={`/utilisateurs/adherents/${r.id}`} title="Modifier"><i className="fa fa-fw fa-edit text-muted text-lg m-l" /></Link>],
+          key: r.id, search: text.join(" "),
+          sort: [...text, "", "", r.is_active ? "Oui" : "Non", r.is_can_order ? "Oui" : "Non", ""],
+          cells: [...text, <AcceptSwitch key="m" id={r.id} type="email" on={r.accept_email} />, <AcceptSwitch key="s" id={r.id} type="sms" on={r.accept_sms} />,
+            r.is_active ? "Oui" : "Non", r.is_can_order ? "Oui" : "Non",
+            <Link key="e" className="edit" href={`/utilisateurs/adherents/${r.id}`}><i className="fa fa-fw fa-edit text-muted text-lg m-l" /></Link>],
         };
       })} />
   );
@@ -45,10 +53,10 @@ async function Welcome() {
 }
 
 async function InactiveLink({ searchParams }: { searchParams: PageProps<"/utilisateurs/adherents">["searchParams"] }) {
-  const { inactifs } = await searchParams;
-  return inactifs === "1"
-    ? <Link href="/utilisateurs/adherents"><i className="fa fa-fw fa-user text-muted" /> <span>Masquer les adhérents inactifs</span></Link>
-    : <Link href="/utilisateurs/adherents?inactifs=1"><i className="fa fa-fw fa-user text-muted" /> <span>Afficher les adhérents inactifs</span></Link>;
+  const { filtre } = await searchParams;
+  return filtre === "actifs"
+    ? <Link href="/utilisateurs/adherents"><i className="fa fa-fw fa-users text-muted" /> <span>Afficher tous les adhérents</span></Link>
+    : <Link href="/utilisateurs/adherents?filtre=actifs"><i className="fa fa-fw fa-user text-muted" /> <span>Masquer les adhérents inactifs</span></Link>;
 }
 
 export default function Page({ searchParams }: PageProps<"/utilisateurs/adherents">) {

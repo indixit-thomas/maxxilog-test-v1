@@ -20,24 +20,22 @@ export function MemberForm({ m, zones }: { m: AdminMember; zones: { id: number; 
     <form key={state?.at ?? 0} action={action}>
       <Row label="Nom"><input className="form-control" value={m.name} disabled /></Row>
       <Row label="Prénoms"><input className="form-control" value={m.surnames} disabled /></Row>
-      <Row label="Identifiant utilisateur"><input className="form-control" value={m.code} disabled /></Row>
+      <Row label="Identifiant utilisateur"><input className="form-control" value={m.username} disabled /></Row>
       <Row label="Zone géographique" htmlFor="m-zone">
-        <select id="m-zone" name="catalog_version_id" defaultValue={v ? v.catalog_version_id : m.catalog_version_id ?? ""} className="form-control">
-          <option value="" />
-          {zones.map((z) => <option key={z.id} value={z.id}>{z.name.charAt(0) + z.name.slice(1).toLowerCase()}</option>)}
+        <select id="m-zone" name="country_id" required defaultValue={v ? v.country_id : m.country_id ?? ""} className="form-control">
+          <option value="">Sélectionnez une valeur</option>
+          {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
         </select>
       </Row>
-      <Row label="" className="text-left">
-        <div className="form-check"><label className="form-check-label">
-          <input className="has-value" type="checkbox" name="accept_email" defaultChecked={v ? v.accept_email === "on" : m.accept_email} /> Accepte e-mail
-        </label></div>
-      </Row>
-      <Row label="" className="text-left">
-        <div className="form-check"><label className="form-check-label">
-          <input className="has-value" type="checkbox" name="accept_sms" defaultChecked={v ? v.accept_sms === "on" : m.accept_sms} /> Accepte sms
-        </label></div>
-      </Row>
-      <Row label="E-mail" htmlFor="m-email"><input id="m-email" name="email" type="email" defaultValue={v ? v.email : m.email ?? ""} className="form-control" /></Row>
+      {([["accept_email", "Accepte e-mail", m.accept_email], ["accept_sms", "Accepte sms", m.accept_sms]] as const).map(([name, label, on]) => (
+        <Row key={name} label="" className="text-left">
+          <div className="form-group"><div className="form-check">
+            <input type="checkbox" id={`member_${name}`} name={name} className="has-value form-check-input" defaultChecked={v ? v[name] === "on" : on} />{" "}
+            <label className="form-check-label" htmlFor={`member_${name}`}>{label}</label>
+          </div></div>
+        </Row>
+      ))}
+      <Row label="E-mail" htmlFor="m-email"><input id="m-email" name="email" type="text" required defaultValue={v ? v.email : m.email ?? ""} className="form-control" /></Row>
       <Row label="Contacts suppléants" htmlFor="m-sub" className="contact-inputs">
         <textarea id="m-sub" name="substitute" defaultValue={v ? v.substitute : m.substitute ?? ""} rows={2} className="form-control" />
         <span className="help-block m-b-none">Séparer les adresses e-mails par un retour à la ligne (touche Entrée)</span>

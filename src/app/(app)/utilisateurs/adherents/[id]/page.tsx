@@ -1,14 +1,14 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Card, PageTitle } from "@/components/ui";
-import { getAdminMember, getMemberAccess, listCatalogVersions } from "@/lib/admin-members";
+import { getAdminMember, getMemberAccess, listCountries } from "@/lib/admin-members";
 import { AccessPanel } from "./AccessPanel";
 import { startActAs } from "@/app/espace/actions";
 import { MemberForm } from "./MemberForm";
 
 async function Content({ params }: { params: PageProps<"/utilisateurs/adherents/[id]">["params"] }) {
   const { id } = await params;
-  const [m, zones, access] = await Promise.all([getAdminMember(Number(id)), listCatalogVersions(), getMemberAccess(Number(id))]);
+  const [m, zones, access] = await Promise.all([getAdminMember(Number(id)), listCountries(), getMemberAccess(Number(id))]);
   if (!m) notFound();
   return (
     <>
