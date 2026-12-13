@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { OrigNews } from "@/components/orig/OrigNews";
+import { StrategyBlock } from "@/components/orig/StrategyBlock";
 import { getMember } from "@/lib/member";
 import { getMemberPacks } from "@/lib/commande";
 import { title } from "@/lib/text";
@@ -32,6 +33,7 @@ export default function EspaceAccueil() {
               <img src="/img/joueclub-magazines-bienvenue.jpg" alt="Bienvenue sur votre application marketing Joué Club" />
               <Suspense fallback={<h1>Bienvenue sur votre application marketing dédiée à la<br /><b>Gestion de vos catalogues publicitaires</b></h1>}><Welcome /></Suspense>
             </div>
+            <Suspense fallback={null}><StrategyBlock role="ROLE_MEMBER" /></Suspense>
             <div className="bienvenue-info box p-a-lg">
               <h2 className="aide col-12 text-center m-b-lg">Besoin d&apos;aide pour utiliser la plateforme ?</h2>
               <div id="guide-pdf" className="text-center m-y-lg col-12 col-md-12">

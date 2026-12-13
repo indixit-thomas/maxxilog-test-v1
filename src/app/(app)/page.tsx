@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { OrigNews } from "@/components/orig/OrigNews";
+import { StrategyBlock } from "@/components/orig/StrategyBlock";
 import { requireAdmin } from "@/lib/auth";
 
 async function Hello() {
@@ -24,6 +25,7 @@ export default function Accueil() {
                 <b>Gestion des opérations catalogues publicitaires</b></h1>
               <Link className="btn btn-bleu-bordure" href="/tableau-de-bord"><i className="fa fa-dashboard" aria-hidden="true" />Consulter le tableau de bord</Link>
             </div>
+            <Suspense fallback={null}><StrategyBlock role="ROLE_ADMIN" /></Suspense>
           </div>
         </div>
       </div>
