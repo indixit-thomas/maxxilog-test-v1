@@ -32,12 +32,12 @@ export async function resetPassword(token: string, _: PwState, form: FormData): 
   if (p1.length < 12 || !/[a-z]/.test(p1) || !/[A-Z]/.test(p1) || !/\d/.test(p1))
     return { error: "Le mot de passe doit faire au moins 12 caractères, avec une majuscule, une minuscule et un chiffre." };
   if (p1 !== p2) return { error: "Les deux mots de passe ne correspondent pas." };
-  const t = await findToken(token, "reset");
+  const t = await findToken(token, "password");
   if (!t) return { error: "Ce lien n'est plus valable. Faites une nouvelle demande." };
   await markUsed(t.id);
   await q(`update public.users set password_hash = $2, doit_changer_mdp = false, last_login_at = now() where id = $1`, [t.user_id, await bcrypt.hash(p1, 12)]);
   // les autres liens de réinitialisation de ce compte ne servent plus
-  await q(`update public.login_tokens set used_at = now() where user_id = $1 and purpose = 'reset' and used_at is null`, [t.user_id]);
+  await q(`update public.login_tokens set used_at = now() where user_id = $1 and purpose in ('reset', 'welcome') and used_at is null`, [t.user_id]);
   const [u] = await q<{ role: "admin" | "adherent" }>(`select role from public.users where id = $1`, [t.user_id]);
   await createSession(t.user_id, u.role);
   redirect(u.role === "adherent" ? "/espace" : "/");

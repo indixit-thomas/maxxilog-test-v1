@@ -9,7 +9,7 @@ export const metadata = { title: "Nouveau mot de passe - JouéClub Maxxilog" };
 async function Content({ params }: { params: Promise<{ token: string }> }) {
   await connection();
   const { token } = await params;
-  const valid = await findToken(token, "reset");
+  const valid = await findToken(token, "password");
   if (!valid) return (
     <>
       <p className="mt-6 text-[14px] text-red">Ce lien n&apos;est plus valable (déjà utilisé ou expiré).</p>

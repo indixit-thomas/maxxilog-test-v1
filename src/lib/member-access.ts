@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireAdmin } from "./auth";
 import { q } from "./jc";
+import { inviteMember, membersToInvite } from "./invitations";
 
 export type AccessState = { error?: string; ok?: string } | undefined;
 
@@ -47,4 +48,29 @@ export async function toggleMemberAccess(jcUserId: number) {
   const [u] = await db.select().from(schema.users).where(eq(schema.users.jcUserId, jcUserId));
   if (u) await db.update(schema.users).set({ actif: !u.actif }).where(eq(schema.users.id, u.id));
   refresh();
+}
+
+/** Fiche adhérent : envoie (ou renvoie) l'e-mail de premier accès. */
+export async function sendWelcome(jcUserId: number, _: AccessState): Promise<AccessState> {
+  await requireAdmin();
+  const r = await inviteMember(jcUserId);
+  refresh();
+  return r.ok ? { ok: `E-mail de premier accès ${r.msg === "simulé" ? "préparé (mode simulation : rien n'est parti)" : "envoyé"}. Le lien pour choisir le mot de passe est valable 7 jours.` }
+    : { error: `E-mail non envoyé : ${r.msg}.` };
+}
+
+/** Liste des adhérents : e-mail de premier accès à tous les adhérents actifs jamais connectés. */
+export async function sendWelcomeToAll(): Promise<string> {
+  await requireAdmin();
+  const ids = await membersToInvite();
+  let ok = 0;
+  const failed: string[] = [];
+  for (const { id } of ids) {
+    const r = await inviteMember(id);
+    if (r.ok) ok++;
+    else failed.push(id.toString());
+  }
+  refresh();
+  return `${ok} e-mail${ok > 1 ? "s" : ""} de premier accès envoyé${ok > 1 ? "s" : ""}` +
+    (failed.length ? `, ${failed.length} adhérent${failed.length > 1 ? "s" : ""} sans adresse e-mail utilisable (à corriger dans leur fiche).` : ".");
 }

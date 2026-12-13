@@ -17,6 +17,8 @@ export const users = pgTable("users", {
   doitChangerMdp: boolean("doit_changer_mdp").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   lastLoginAt: timestamp("last_login_at"),
+  // dernier e-mail de premier accès envoyé
+  invitedAt: timestamp("invited_at"),
 });
 
 export const loginAttempts = pgTable("login_attempts", {
@@ -34,7 +36,7 @@ export const loginTokens = pgTable("login_tokens", {
   id: serial("id").primaryKey(),
   tokenHash: text("token_hash").notNull().unique(),
   userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  purpose: text("purpose").notNull(), // login | reset
+  purpose: text("purpose").notNull(), // login | reset | welcome
   expiresAt: timestamp("expires_at").notNull(),
   usedAt: timestamp("used_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),

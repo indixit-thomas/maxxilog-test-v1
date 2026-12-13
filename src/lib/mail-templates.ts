@@ -138,6 +138,19 @@ export function optionsContact(a: { pack: string; person: Person & { code: strin
   };
 }
 
+/** Premier accès d'un adhérent (CreatedAccount de l'outil d'origine), avec un lien pour choisir son mot de passe. */
+export function accountCreated(a: { person: Person; login: string; link: string; loginUrl: string; days: number }) {
+  return {
+    subject: "Votre accès à la Plateforme Commande et Logistique Maxxilog",
+    html: layout(`<p>${hello(a.person)},</p>
+<p>Dans le cadre de la digitalisation des activités liées aux services Communication et Marketing de JouéClub, vous avez été déclaré(e) en tant que contact principal pour la gestion des catalogues de vos sociétés.</p>
+<p>Votre compte sur la <strong>PLATEFORME COMMANDE et LOGISTIQUE MAXXILOG</strong> vient donc d'être créé.</p>
+<p>- identifiant : <strong>${esc(a.login)}</strong><br>- mot de passe : à choisir vous-même grâce au bouton ci-dessous (lien valable ${a.days} jours, utilisable une seule fois).</p>
+<p>Ensuite, connectez-vous à tout moment sur <a href="${esc(a.loginUrl)}">${esc(a.loginUrl)}</a>. Si le lien a expiré, utilisez « Mot de passe oublié » sur la page de connexion.</p>
+<p>${CONTACT}</p>`, { link: { href: a.link, label: "Choisir mon mot de passe" } }),
+  };
+}
+
 export function passwordReset(a: { person: Person; link: string; hours: number }) {
   return {
     subject: "JouéClub catalogues / Modification de votre mot de passe",

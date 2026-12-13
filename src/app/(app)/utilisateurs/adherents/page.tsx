@@ -5,6 +5,9 @@ import { Card, PageTitle } from "@/components/ui";
 import { DataTable } from "@/components/DataTable";
 import { Toggle } from "@/components/Toggle";
 import { listAdminMembers, listMemberCompaniesStores } from "@/lib/admin-members";
+import { requireAdmin } from "@/lib/auth";
+import { membersToInvite } from "@/lib/invitations";
+import { WelcomeAll } from "./WelcomeAll";
 
 async function Adh({ searchParams }: { searchParams: PageProps<"/utilisateurs/adherents">["searchParams"] }) {
   const { inactifs } = await searchParams;
@@ -32,6 +35,11 @@ async function Soc() {
   );
 }
 
+async function Welcome() {
+  await requireAdmin();
+  return <WelcomeAll count={(await membersToInvite()).length} />;
+}
+
 async function InactiveLink({ searchParams }: { searchParams: PageProps<"/utilisateurs/adherents">["searchParams"] }) {
   const { inactifs } = await searchParams;
   return inactifs === "1"
@@ -46,6 +54,7 @@ export default function Page({ searchParams }: PageProps<"/utilisateurs/adherent
       <Card className="mt-8" title="Liste des adhérents" actions={<>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- téléchargement de fichier, pas une page */}
         <a href="/api/export/adherents" className="flex items-center gap-2 hover:underline"><FaDownload className="text-gray-500" /> Export des adhérents</a>
+        <Suspense><Welcome /></Suspense>
         <Suspense><InactiveLink searchParams={searchParams} /></Suspense>
       </>}>
         <Suspense fallback={<p className="p-6">Chargement…</p>}><Adh searchParams={searchParams} /></Suspense>

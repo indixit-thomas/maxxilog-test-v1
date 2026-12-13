@@ -46,7 +46,7 @@ export async function getMemberAccess(jcUserId: number) {
   await requireAdmin();
   const { db, schema } = await import("@/db");
   const { eq } = await import("drizzle-orm");
-  const [u] = await db.select({ email: schema.users.email, actif: schema.users.actif, lastLoginAt: schema.users.lastLoginAt, doitChangerMdp: schema.users.doitChangerMdp })
+  const [u] = await db.select({ email: schema.users.email, actif: schema.users.actif, lastLoginAt: schema.users.lastLoginAt, doitChangerMdp: schema.users.doitChangerMdp, invitedAt: schema.users.invitedAt })
     .from(schema.users).where(eq(schema.users.jcUserId, jcUserId));
   return u ?? null;
 }

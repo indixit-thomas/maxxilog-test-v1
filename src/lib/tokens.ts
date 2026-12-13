@@ -8,23 +8,28 @@ const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 // Comme l'original (MAGIC_LINK_VALIDITY=1) : un lien de connexion vaut 1 jour.
 const LOGIN_DAYS = 1;
 export const RESET_HOURS = 2;
+// E-mail de premier accès : le lien pour choisir son mot de passe vaut 7 jours.
+export const WELCOME_DAYS = 7;
+type Purpose = "login" | "reset" | "welcome";
 
 /** Crée un jeton (on ne garde que son empreinte) et renvoie sa valeur en clair. */
-export async function createToken(userId: number, purpose: "login" | "reset") {
+export async function createToken(userId: number, purpose: Purpose) {
   const token = randomBytes(32).toString("base64url");
-  const ttl = purpose === "login" ? `${LOGIN_DAYS} days` : `${RESET_HOURS} hours`;
+  const ttl = purpose === "login" ? `${LOGIN_DAYS} days` : purpose === "welcome" ? `${WELCOME_DAYS} days` : `${RESET_HOURS} hours`;
   await q(`insert into public.login_tokens (token_hash, user_id, purpose, expires_at) values ($1, $2, $3, now() + $4::interval)`,
     [sha(token), userId, purpose, ttl]);
   return token;
 }
 
-/** Jeton valide : non expiré, et non utilisé s'il s'agit d'une réinitialisation. */
-export async function findToken(token: string, purpose: "login" | "reset") {
+/** Jeton valide : non expiré, et non utilisé s'il sert à choisir un mot de passe.
+ *  « password » accepte la réinitialisation comme le premier accès. */
+export async function findToken(token: string, purpose: "login" | "password") {
   if (!/^[\w-]{40,60}$/.test(token)) return null;
-  const [t] = await q<{ id: number; user_id: number }>(
-    `select t.id, t.user_id from public.login_tokens t join public.users u on u.id = t.user_id
-      where t.token_hash = $1 and t.purpose = $2 and t.expires_at > now() and u.actif
-        and ($2 = 'login' or t.used_at is null)`, [sha(token), purpose]);
+  const purposes = purpose === "login" ? ["login"] : ["reset", "welcome"];
+  const [t] = await q<{ id: number; user_id: number; purpose: string }>(
+    `select t.id, t.user_id, t.purpose from public.login_tokens t join public.users u on u.id = t.user_id
+      where t.token_hash = $1 and t.purpose = any($2::text[]) and t.expires_at > now() and u.actif
+        and (t.purpose = 'login' or t.used_at is null)`, [sha(token), purposes]);
   return t ?? null;
 }
 
@@ -33,7 +38,7 @@ export async function markUsed(id: number) {
 }
 
 /** Compte de connexion d'un adhérent d'origine : créé à la volée (sans mot de passe utilisable) s'il n'existe pas. */
-async function ensureMemberAccount(jcUserId: number): Promise<number | null> {
+export async function ensureMemberAccount(jcUserId: number): Promise<number | null> {
   const [u] = await q<{ id: number; actif: boolean }>(`select id, actif from public.users where jc_user_id = $1 and role = 'adherent'`, [jcUserId]);
   if (u) return u.actif ? u.id : null;
   const [m] = await q<{ email: string | null; name: string; surnames: string | null }>(
