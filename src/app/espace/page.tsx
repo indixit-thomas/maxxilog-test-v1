@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { NewsBlock } from "@/components/NewsBlock";
 import Link from "next/link";
 import { FaShoppingCart, FaHistory, FaUser } from "react-icons/fa";
 import { getMember } from "@/lib/member";
@@ -18,6 +19,7 @@ const STEPS = [
 export default function EspaceAccueil() {
   return (
     <div className="bg-white px-5 pt-12 pb-12 text-center">
+      <Suspense fallback={null}><NewsBlock role="ROLE_MEMBER" /></Suspense>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/img/accueil-catalogues.png" alt="Catalogues JouéClub" className="mx-auto h-[265px]" />
       <p className="mt-14 h-8 text-[21px] italic"><Suspense><Hello /></Suspense></p>

@@ -13,12 +13,14 @@ const MENU: Item[] = [
     { label: "Gestion des campagnes", href: "/catalogue/campagnes" },
     { label: "Liste des opérations", href: "/catalogue/operations" },
     { label: "Importation des données", href: "/catalogue/import" },
+    { label: "Options", href: "/referentiel/options" },
+    { label: "Catégories d'options", href: "/referentiel/categories-options" },
     { label: "Campagnes de l'historique", href: "/catalogue/historique" },
   ] },
   { label: "Utilisateurs", icon: <FaUsers />, children: [
     { label: "Gestion des adhérents", href: "/utilisateurs/adherents" },
     { label: "Espace adhérent (test)", href: "/utilisateurs/espace-adherent" },
-    { label: "Contacts externes", href: "/utilisateurs/contacts" },
+    { label: "Contacts externes", href: "/referentiel/contacts-externes" },
     { label: "Comptes d'accès", href: "/utilisateurs/comptes" },
   ] },
   { label: "Référentiel", icon: <FaDatabase />, children: [
@@ -29,6 +31,7 @@ const MENU: Item[] = [
   ] },
   { label: "Communication", icon: <FaBullhorn />, children: [
     { label: "Envoi de messages", href: "/communication" },
+    { label: "Actualités", href: "/communication/actualites" },
     { label: "Gestion des relances", href: "/communication/relances" },
     { label: "Journal des envois", href: "/communication/journal" },
     { label: "Paramètres d'envoi", href: "/communication/parametres" },

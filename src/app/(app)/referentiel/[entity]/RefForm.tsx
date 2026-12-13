@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import type { Field } from "@/lib/referentiel";
 import { saveRef, type RefState } from "./actions";
 
-type Opt = { id: number; label: string };
+type Opt = { id: number | string; label: string };
 
 export function RefForm({ slug, id, fields, initial, options }: {
   slug: string; id: number | null; fields: Field[]; initial: Record<string, string | number | boolean | null>;
@@ -30,7 +30,7 @@ export function RefForm({ slug, id, fields, initial, options }: {
             ) : f.type === "select" ? (
               <select name={f.name} defaultValue={String(v)} required={f.required} className="input mt-1 w-full">
                 <option value="">— Choisir —</option>
-                {(options[f.options!] ?? []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                {(f.choices ?? options[f.options!] ?? []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
               </select>
             ) : (
               <input name={f.name} type={f.type === "email" ? "email" : "text"} defaultValue={String(v)} required={f.required}

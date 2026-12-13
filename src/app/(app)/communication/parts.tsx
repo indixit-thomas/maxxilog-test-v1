@@ -4,6 +4,7 @@ import { messagingConfig } from "@/lib/messaging";
 
 const TABS = [
   { href: "/communication", label: "Envoyer un message" },
+  { href: "/communication/actualites", label: "Actualités" },
   { href: "/communication/relances", label: "Gestion des relances" },
   { href: "/communication/journal", label: "Journal des envois" },
   { href: "/communication/parametres", label: "Paramètres d'envoi" },

@@ -13,7 +13,7 @@ async function Content({ params }: { params: Promise<{ entity: string; id: strin
   const [row, options] = await Promise.all([id ? getRow(e, id) : null, getOptions()]);
   if (id && !row) notFound();
   const initial = row ?? Object.fromEntries(Object.entries(e.defaults).map(([k, v]) => [k, v as string | number | boolean | null]));
-  const title = row ? `Modifier ${e.singular.replace(/^une? /, "")} ${row.code}` : `Ajouter ${e.singular}`;
+  const title = row ? `Modifier ${e.singular.replace(/^une? /, "")} ${row[e.key ?? "code"]}` : `Ajouter ${e.singular}`;
   return (
     <>
       <PageTitle dot={false}>{e.title}</PageTitle>

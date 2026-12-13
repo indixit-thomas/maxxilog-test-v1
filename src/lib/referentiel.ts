@@ -7,7 +7,9 @@ import { q, tx } from "./jc";
 
 export type Field = {
   name: string; label: string; type: "text" | "textarea" | "bool" | "select" | "email";
-  required?: boolean; options?: "companies" | "dp_types" | "rep_types"; help?: string;
+  required?: boolean; options?: "companies" | "dp_types" | "rep_types" | "civilities" | "opt_cats"; help?: string;
+  /** liste fixe de valeurs (au lieu d'une table) */
+  choices?: { id: string; label: string }[];
 };
 export type Entity = {
   slug: string; table: string; title: string; singular: string; fields: Field[];
@@ -16,7 +18,15 @@ export type Entity = {
   /** table de liaison avec les magasins (codes magasins saisis dans le formulaire) */
   storeLink?: { table: string; col: string };
   defaults: Record<string, unknown>;
+  /** champ identifiant unique (« code » par défaut), utilisé aussi par l'import */
+  key?: string;
+  /** la table n'a pas de colonnes created_at / updated_at */
+  noTimestamps?: boolean;
+  /** filtre des lignes de la table (SQL sur l'alias t) */
+  where?: string;
 };
+const keyOf = (e: Entity) => e.key ?? "code";
+const hasActive = (e: Entity) => e.fields.some((f) => f.name === "is_active");
 
 const STORE_LINK_FIELD: Field = { name: "store_codes", label: "Magasins rattachés (codes, séparés par des espaces ou des virgules)", type: "textarea" };
 
@@ -96,6 +106,53 @@ const ENTITIES: Record<string, Entity> = {
     storeLink: { table: "repiquages_stores", col: "repiquage_id" },
     defaults: { origin: 0, is_active: true, is_for_all: false },
   },
+  "contacts-externes": {
+    slug: "contacts-externes", table: "\"user\"", title: "Liste des contacts externes", singular: "un contact externe", key: "username",
+    where: `t.roles similar to '%(ROLE_ADMIN|ROLE_PRINTER|ROLE_GENERALSERVICE)%'`,
+    fields: [
+      { name: "civility_id", label: "Civilité", type: "select", options: "civilities" },
+      { name: "name", label: "Nom", type: "text", required: true },
+      { name: "surnames", label: "Prénom", type: "text" },
+      { name: "username", label: "Identifiant", type: "text", required: true },
+      { name: "email", label: "E-mail", type: "email", required: true },
+      { name: "phone_number", label: "Téléphone fixe", type: "text" },
+      { name: "cellphone", label: "Portable", type: "text" },
+      { name: "fax", label: "Fax", type: "text" },
+      { name: "roles", label: "Rôle", type: "select", required: true, choices: [
+        { id: '["ROLE_ADMIN"]', label: "Administrateur" }, { id: '["ROLE_GENERALSERVICE"]', label: "Services généraux" }, { id: '["ROLE_PRINTER"]', label: "Imprimeur" }] },
+      { name: "accept_email", label: "Accepte les e-mails", type: "bool" },
+      { name: "accept_sms", label: "Accepte les SMS", type: "bool" },
+      { name: "is_active", label: "Actif", type: "bool" },
+      { name: "comment", label: "Commentaire", type: "textarea" },
+    ],
+    extra: [
+      { key: "civ", label: "Civilité", sql: "(select c.short_label from jc.civility c where c.id = t.civility_id)" },
+      { key: "role", label: "Rôle", sql: `case when t.roles like '%ROLE_PRINTER%' then 'Imprimeur' when t.roles like '%ROLE_GENERALSERVICE%' then 'Services généraux' else 'Administrateur' end` },
+    ],
+    // Contact sans accès à la plateforme : mot de passe inutilisable (les accès sont gérés dans « Comptes d'accès »)
+    defaults: { origin: 1, password: "!", is_referent: false, is_can_order: false, is_active: true, accept_email: true, accept_sms: false },
+  },
+  options: {
+    slug: "options", table: "options", title: "Gestion des options", singular: "une option", key: "slug", noTimestamps: true,
+    fields: [
+      { name: "name", label: "Nom", type: "text", required: true },
+      { name: "slug", label: "Code (slug)", type: "text", required: true },
+      { name: "option_category_id", label: "Catégorie", type: "select", options: "opt_cats" },
+      { name: "price", label: "Prix unitaire HT (€)", type: "text" },
+      { name: "has_yes_no", label: "Réponse oui / non", type: "bool" },
+      { name: "is_quantity_required", label: "Quantité obligatoire", type: "bool" },
+      { name: "is_active", label: "Active", type: "bool" },
+      { name: "description", label: "Description", type: "textarea" },
+    ],
+    extra: [{ key: "cat", label: "Catégorie", sql: "(select c.name from jc.option_category c where c.id = t.option_category_id)" }],
+    defaults: { is_active: true, has_yes_no: false, is_quantity_required: false },
+  },
+  "categories-options": {
+    slug: "categories-options", table: "option_category", title: "Catégories d'options", singular: "une catégorie", key: "name", noTimestamps: true,
+    fields: [{ name: "name", label: "Nom", type: "text", required: true }],
+    extra: [{ key: "nb", label: "Options", sql: "(select count(*) from jc.options o where o.option_category_id = t.id)" }],
+    defaults: {},
+  },
 };
 
 export function getEntity(slug: string) {
@@ -109,7 +166,8 @@ export async function listRows(e: Entity) {
   await requireAdmin();
   const cols = columns(e).map((c) => `t.${c}`).join(", ");
   const extra = e.extra.map((x) => `${x.sql} ${x.key}`).join(", ");
-  return q<RefRow>(`select t.id, ${cols}${extra ? `, ${extra}` : ""} from jc.${e.table} t order by t.is_active desc, t.code`);
+  return q<RefRow>(`select t.id, ${cols}${extra ? `, ${extra}` : ""} from jc.${e.table} t ${e.where ? `where ${e.where}` : ""}
+                    order by ${hasActive(e) ? "t.is_active desc, " : ""}t.${keyOf(e)}`);
 }
 
 export async function getRow(e: Entity, id: number) {
@@ -119,18 +177,21 @@ export async function getRow(e: Entity, id: number) {
 
 export async function getOptions() {
   await requireAdmin();
-  const [companies, dp_types, rep_types] = await Promise.all([
+  const [companies, dp_types, rep_types, civilities, opt_cats] = await Promise.all([
     q<{ id: number; label: string }>(`select id, code || ' – ' || name label from jc.companies order by is_active desc, name`),
     q<{ id: number; label: string }>(`select id, label from jc.delivery_point_type order by id`),
     q<{ id: number; label: string }>(`select id, name label from jc.repiquage_types order by id`),
+    q<{ id: number; label: string }>(`select id, short_label label from jc.civility order by id`),
+    q<{ id: number; label: string }>(`select id, name label from jc.option_category order by name`),
   ]);
-  return { companies, dp_types, rep_types };
+  return { companies, dp_types, rep_types, civilities, opt_cats };
 }
 
 /** Lit une valeur saisie (formulaire ou CSV) selon le type du champ. */
 function parseValue(f: Field, raw: unknown): string | number | boolean | null {
   const s = raw == null ? "" : String(raw).trim();
   if (f.type === "bool") return ["on", "1", "oui", "true", "vrai", "x"].includes(s.toLowerCase());
+  if (f.type === "select" && f.choices) return s || null;
   if (f.type === "select") return s ? Number(s) : null;
   return s || null;
 }
@@ -143,13 +204,16 @@ export async function saveRow(e: Entity, id: number | null, values: Record<strin
     if (f.name === "store_codes") continue;
     const v = parseValue(f, values[f.name]);
     if (f.required && (v === null || v === "")) return `Le champ « ${f.label} » est obligatoire.`;
-    if (f.type === "select" && v !== null && !Number.isInteger(v)) return `Valeur invalide pour « ${f.label} ».`;
+    if (f.type === "select" && v !== null && (f.choices ? !f.choices.some((c) => c.id === v) : !Number.isInteger(v))) return `Valeur invalide pour « ${f.label} ».`;
+    if (f.name === "price" && v !== null && !/^\d+([.,]\d+)?$/.test(String(v))) return "Le prix doit être un nombre (par exemple 0,06).";
     if (f.type === "email" && v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(v))) return `L'adresse e-mail n'est pas valide.`;
     data[f.name] = v;
   }
-  data.code = String(data.code).toUpperCase();
-  const [dup] = await q(`select id from jc.${e.table} where upper(code) = $1 and id <> $2`, [data.code, id ?? 0]);
-  if (dup) return `Le code ${data.code} est déjà utilisé.`;
+  if (typeof data.price === "string") data.price = data.price.replace(",", ".");
+  const key = keyOf(e);
+  if (key === "code") data.code = String(data.code).toUpperCase();
+  const [dup] = await q(`select id from jc.${e.table} where upper(${key}::text) = upper($1) and id <> $2`, [data[key], id ?? 0]);
+  if (dup) return `« ${data[key]} » est déjà utilisé.`;
 
   let storeIds: number[] = [];
   if (e.storeLink) {
@@ -168,11 +232,12 @@ export async function saveRow(e: Entity, id: number | null, values: Record<strin
     for (const [k, v] of Object.entries(e.defaults)) if (data[k] === null && v !== undefined && k in data) data[k] = v as never;
     if (rowId) {
       const keys = Object.keys(data);
-      await c.query(`update jc.${e.table} set ${keys.map((k, i) => `${k} = $${i + 2}`).join(", ")}, updated_at = now() where id = $1`, [rowId, ...keys.map((k) => data[k])]);
+      await c.query(`update jc.${e.table} set ${keys.map((k, i) => `${k} = $${i + 2}`).join(", ")}${e.noTimestamps ? "" : ", updated_at = now()"} where id = $1`, [rowId, ...keys.map((k) => data[k])]);
     } else {
       const all = { ...e.defaults, ...Object.fromEntries(Object.entries(data).filter(([, v]) => v !== null)) };
       const keys = Object.keys(all);
-      const r = await c.query(`insert into jc.${e.table} (${keys.join(", ")}, created_at, updated_at) values (${keys.map((_, i) => `$${i + 1}`).join(", ")}, now(), now()) returning id`,
+      const r = await c.query(`insert into jc.${e.table} (${keys.join(", ")}${e.noTimestamps ? "" : ", created_at, updated_at"})
+         values (${keys.map((_, i) => `$${i + 1}`).join(", ")}${e.noTimestamps ? "" : ", now(), now()"}) returning id`,
         keys.map((k) => all[k]));
       rowId = Number(r.rows[0].id);
     }
@@ -184,7 +249,7 @@ export async function saveRow(e: Entity, id: number | null, values: Record<strin
   return null;
 }
 
-const headerOf = (f: Field) => (f.type === "select" ? `${f.label} (n°)` : f.label);
+const headerOf = (f: Field) => (f.type === "select" && !f.choices ? `${f.label} (n°)` : f.label);
 
 /** Lignes d'export CSV : les colonnes portent les libellés du formulaire (réutilisables à l'import). */
 export async function exportRows(e: Entity) {
@@ -200,12 +265,13 @@ export async function importRows(e: Entity, table: string[][]) {
   const [head, ...data] = table;
   const norm = (s: string) => s.trim().toLowerCase();
   const idx = new Map(e.fields.map((f) => [f.name, head.findIndex((h) => norm(h) === norm(headerOf(f)))]));
-  if ((idx.get("code") ?? -1) < 0) return { error: "Colonne « Code » introuvable : partez d'un fichier exporté depuis cet écran." };
-  const existing = new Map((await listRows(e)).map((r) => [String(r.code).toUpperCase(), r]));
+  const key = keyOf(e), keyLabel = e.fields.find((f) => f.name === key)!.label;
+  if ((idx.get(key) ?? -1) < 0) return { error: `Colonne « ${keyLabel} » introuvable : partez d'un fichier exporté depuis cet écran.` };
+  const existing = new Map((await listRows(e)).map((r) => [String(r[key]).toUpperCase(), r]));
   let created = 0, updated = 0;
   const errors: string[] = [];
   for (const [i, cols] of data.entries()) {
-    const code = (cols[idx.get("code")!] ?? "").trim().toUpperCase();
+    const code = (cols[idx.get(key)!] ?? "").trim().toUpperCase();
     if (!code) continue;
     const old = existing.get(code);
     const values: Record<string, unknown> = old ? { ...old } : {};

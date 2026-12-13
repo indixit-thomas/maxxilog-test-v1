@@ -9,7 +9,8 @@ import { RefImport } from "./RefImport";
 
 /** Colonnes de la liste : les champs courts du formulaire, puis les colonnes calculées. */
 function listCols(e: Entity) {
-  const hidden = new Set(["comment", "store_codes", "open_hours", "is_main", "company_id", "delivery_point_type_id", "repiquage_type_id", "email"]);
+  const hidden = new Set(["comment", "store_codes", "open_hours", "is_main", "company_id", "delivery_point_type_id", "repiquage_type_id",
+    "civility_id", "roles", "fax", "description", "option_category_id", ...(e.slug === "contacts-externes" ? [] : ["email"])]);
   return [
     ...e.fields.filter((f) => !hidden.has(f.name)).map((f) => ({ key: f.name, label: f.label, bool: f.type === "bool" })),
     ...e.extra.map((x) => ({ key: x.key, label: x.label, bool: false })),
@@ -17,7 +18,7 @@ function listCols(e: Entity) {
 }
 
 async function Table({ e, inactifs }: { e: Entity; inactifs: boolean }) {
-  const rows = (await listRows(e)).filter((r) => inactifs || r.is_active);
+  const rows = (await listRows(e)).filter((r) => inactifs || r.is_active !== false);
   const cols = listCols(e);
   const show = (v: unknown, bool: boolean) => (bool ? (v ? "Oui" : "Non") : v == null ? "" : String(v));
   return (
@@ -46,9 +47,9 @@ async function Content({ params, searchParams }: { params: Promise<{ entity: str
         <RefImport slug={e.slug} label="Import - Mise à jour" />
       </>}>
         <p className="px-6 pt-4 text-[13px]">
-          <Link className="text-brand underline" href={inactifs ? `/referentiel/${e.slug}` : `/referentiel/${e.slug}?inactifs=1`}>
-            {inactifs ? "Masquer les éléments inactifs" : "Afficher aussi les éléments inactifs"}</Link>
-          <span className="ml-4 text-gray-500">L&apos;import accepte le fichier d&apos;export modifié : les lignes sont reconnues par leur code (mise à jour), les codes nouveaux sont créés.</span>
+          {e.fields.some((f) => f.name === "is_active") && <Link className="text-brand underline" href={inactifs ? `/referentiel/${e.slug}` : `/referentiel/${e.slug}?inactifs=1`}>
+            {inactifs ? "Masquer les éléments inactifs" : "Afficher aussi les éléments inactifs"}</Link>}
+          <span className="ml-4 text-gray-500">L&apos;import accepte le fichier d&apos;export modifié : les lignes sont reconnues par leur {(e.fields.find((f) => f.name === (e.key ?? "code"))?.label ?? "code").toLowerCase()} (mise à jour), les nouvelles sont créées.</span>
         </p>
         <Suspense fallback={<p className="p-6">Chargement…</p>}><Table e={e} inactifs={inactifs} /></Suspense>
       </Card>
