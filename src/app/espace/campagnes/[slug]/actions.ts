@@ -5,7 +5,7 @@ import { getMember } from "@/lib/member";
 import { q, tx } from "@/lib/jc";
 import { sendOrderConfirmation } from "@/lib/campaign-messages";
 import {
-  complementaryEnabled, getCompanies, getDeliveryChoices, getQuotas, getRepiquageTypes, getRepiquages, isClosed, lineAmount,
+  cadencedOp, complementaryEnabled, deliveryAmount, deliveryWeeks, getQuotes, pallets, getCompanies, getDeliveryChoices, getQuotas, getRepiquageTypes, getRepiquages, isClosed, lineAmount,
   loadOrderContext, noOrderVisible, roundPack,
 } from "@/lib/commande";
 
@@ -210,13 +210,13 @@ export async function saveStep2(slug: string, _: StepState, form: FormData): Pro
   });
   refresh();
   return companies.length === 1
-    ? { ok: "Les choix de livraison et de distribution sont pris en compte. La facturation est prise en compte.", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" }
+    ? { ok: "Les choix de livraison et de distribution sont pris en compte. La facturation est prise en compte.", ...afterBilling(slug, ops) }
     : { ok: "Les choix de livraison et de distribution sont pris en compte.", next: `/espace/campagnes/${slug}/etape-3`, nextLabel: "Passer à l'étape 3" };
 }
 
 // ------------------------------------------------------------------ étape 3 : facturation
 export async function saveStep3(slug: string, _: StepState, form: FormData): Promise<StepState> {
-  const { m, locked, order, billings, steps } = await ctx(slug);
+  const { m, locked, ops, order, billings, steps } = await ctx(slug);
   if (!order || !steps.s1) return { error: "Validez d'abord vos quantités (étape 1)." };
   if (locked(billings.length > 0)) return { error: "Votre facturation est déjà enregistrée : elle ne peut plus être modifiée." };
   const companies = await getCompanies(m.jcUserId);
@@ -235,5 +235,89 @@ export async function saveStep3(slug: string, _: StepState, form: FormData): Pro
     await c.query(`update jc.order_pack set updated_by = $2, updated_at = now() where id = $1`, [order.id, m.jcUserId]);
   });
   refresh();
-  return { ok: "La facturation est prise en compte.", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" };
+  return { ok: "La facturation est prise en compte.", ...afterBilling(slug, ops) };
+}
+
+/** Après la facturation : l'étape 4 si une opération propose la livraison cadencée, sinon le récapitulatif. */
+const afterBilling = (slug: string, ops: Parameters<typeof cadencedOp>[0]) => cadencedOp(ops)
+  ? { next: `/espace/campagnes/${slug}/etape-4`, nextLabel: "Passer à l'étape 4" }
+  : { next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" };
+
+// ------------------------------------------------------------------ étape 4 : livraison cadencée
+async function ctx4(slug: string) {
+  const c = await ctx(slug);
+  const op = cadencedOp(c.ops);
+  if (!c.order || !c.steps.s1 || !op || c.order.no_order_all) return { ...c, op: null, lines: [] };
+  // Magasins concernés : ceux qui commandent l'opération en livraison magasin
+  const lines = c.order.lines.filter((l) => l.operation_id === op.id && !l.no_order && l.qs > 0);
+  return { ...c, op, lines };
+}
+
+/** 4a : choix des points de vente qui veulent la livraison cadencée, ou refus. */
+export async function saveStep4(slug: string, _: StepState, form: FormData): Promise<StepState> {
+  const { m, locked, order, steps, cadences, op, lines } = await ctx4(slug);
+  if (!order || !op) return { error: "Cette étape ne concerne pas votre commande." };
+  if (locked(steps.s4 || cadences.length > 0)) return { error: "Vos choix de livraison cadencée sont déjà enregistrés." };
+  const refuse = form.get("intent") === "refuse";
+  const chosen = new Set(lines.filter((l) => form.get(`act_${l.opo_id}`) === "on").map((l) => l.opo_id));
+  if (!refuse && chosen.size === 0) return { error: "Cochez au moins un point de vente, ou cliquez sur « Refuser et terminer »." };
+  await tx(async (c) => {
+    const mine = `select id from jc.order_pack_cadenced_deliveries
+                   where order_pack_operation_id in (select id from jc.order_pack_operation where order_pack_id = $1)`;
+    await c.query(`delete from jc.order_pack_cadenced_delivery where order_pack_cadenced_deliveries_id in (${mine})`, [order.id]);
+    await c.query(`delete from jc.order_pack_cadenced_deliveries where id in (${mine})`, [order.id]);
+    if (!refuse)
+      for (const l of lines)
+        await c.query(
+          `insert into jc.order_pack_cadenced_deliveries (order_pack_operation_id, activate_cadenced_deliveries, created_by, updated_by, created_at, updated_at)
+           values ($1, $2, $3, $3, now(), now())`, [l.opo_id, chosen.has(l.opo_id), m.jcUserId]);
+    await c.query(
+      `update jc.order_pack set cadenced_deliveries_refuse = $2, cadenced_delivery_total_amount = 0, updated_by = $3, updated_at = now() where id = $1`,
+      [order.id, refuse, m.jcUserId]);
+  });
+  refresh();
+  return refuse
+    ? { ok: "Le refus de livraison cadencée est pris en compte.", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" }
+    : { ok: "Les choix pour le devis transport sont pris en compte." };
+}
+
+/** 4b : semaines et palettes de chaque point de vente ; le total des palettes doit correspondre à la quantité commandée. */
+export async function saveStep4Plan(slug: string, _: StepState, form: FormData): Promise<StepState> {
+  const { m, locked, order, steps, cadences, op, lines, stores } = await ctx4(slug);
+  if (!order || !op) return { error: "Cette étape ne concerne pas votre commande." };
+  if (locked(steps.s4)) return { error: "Vos livraisons cadencées sont déjà enregistrées." };
+  const active = cadences.filter((c) => c.active);
+  if (!active.length) return { error: "Choisissez d'abord les points de vente concernés." };
+  const weeks = deliveryWeeks(op), firstWeek = weeks[0]?.week ?? 0;
+  const quotes = await getQuotes(active.map((c) => c.store_id));
+  const errors: string[] = [];
+  const plan = active.map((c) => {
+    const store = stores.find((s) => s.id === c.store_id)?.name ?? "";
+    const need = pallets(lines.filter((l) => l.opo_id === c.opo_id).reduce((a, l) => a + l.qs, 0), op);
+    const rows: { week: number; quantity: number; amount: number }[] = [];
+    weeks.forEach((_w, i) => {
+      const quantity = int(form.get(`n_${c.opo_id}_${i}`)), week = Number(form.get(`w_${c.opo_id}_${i}`));
+      if (!quantity) return;
+      if (Number.isNaN(quantity) || !weeks.some((w) => w.week === week)) { errors.push(`Point de vente ${store} : veuillez choisir une semaine pour chaque livraison.`); return; }
+      rows.push({ week, quantity, amount: deliveryAmount(quotes[c.store_id], quantity, week, firstWeek) });
+    });
+    if (rows.reduce((a, r) => a + r.quantity, 0) !== need) errors.push(`Point de vente ${store} : La quantité de palettes saisie est incorrecte (${need} palette(s) à répartir).`);
+    return { c, rows };
+  });
+  if (errors.length) return { errors: [...new Set(errors)] };
+  const total = plan.reduce((a, p) => a + p.rows.reduce((b, r) => b + r.amount, 0), 0);
+  await tx(async (c) => {
+    for (const p of plan) {
+      const [{ id }] = (await c.query<{ id: number }>(
+        `select id from jc.order_pack_cadenced_deliveries where order_pack_operation_id = $1 and activate_cadenced_deliveries order by id limit 1`, [p.c.opo_id])).rows;
+      await c.query(`delete from jc.order_pack_cadenced_delivery where order_pack_cadenced_deliveries_id = $1`, [id]);
+      for (const r of p.rows)
+        await c.query(
+          `insert into jc.order_pack_cadenced_delivery (order_pack_cadenced_deliveries_id, week, quantity, amount, created_by, updated_by, created_at, updated_at)
+           values ($1, $2, $3, $4, $5, $5, now(), now())`, [id, r.week, r.quantity, r.amount, m.jcUserId]);
+    }
+    await c.query(`update jc.order_pack set cadenced_delivery_total_amount = $2, updated_by = $3, updated_at = now() where id = $1`, [order.id, total, m.jcUserId]);
+  });
+  refresh();
+  return { ok: "Les choix de livraisons cadencées sont pris en compte.", next: `/espace/campagnes/${slug}/recapitulatif`, nextLabel: "Voir le récapitulatif" };
 }

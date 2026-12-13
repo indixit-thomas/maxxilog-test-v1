@@ -32,7 +32,7 @@ async function Content({ params }: { params: Promise<{ pack: string; uid: string
         </div>
         <PrintButton />
       </div>
-      <Recap ops={c.ops} stores={c.stores} order={c.order} deliveries={c.deliveries} billings={c.billings}
+      <Recap ops={c.ops} stores={c.stores} order={c.order} deliveries={c.deliveries} billings={c.billings} cadences={c.cadences}
         points={[...points.own, ...points.distributors]} companies={companies} />
     </main>
   );

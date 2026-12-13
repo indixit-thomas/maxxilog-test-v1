@@ -6,20 +6,23 @@ import { StepCards, STEP_DEFS } from "@/components/espace/StepCards";
 import { Step1Form } from "@/components/espace/Step1Form";
 import { Step2Form } from "@/components/espace/Step2Form";
 import { Step3Form } from "@/components/espace/Step3Form";
+import { Step4Choose, Step4Plan, type Step4Store } from "@/components/espace/Step4Form";
 import { Recap } from "@/components/espace/Recap";
 import { getMember } from "@/lib/member";
 import {
-  complementaryEnabled, defaultBillings, getCompanies, getDeliveryChoices, getPoints, getQuotas, getRepiquages, isClosed, loadOrderContext, noOrderVisible,
+  cadencedOp, complementaryEnabled, defaultBillings, deliveryWeeks, getQuotes, pallets, getCompanies, getDeliveryChoices, getPoints, getQuotas, getRepiquages, isClosed, loadOrderContext, noOrderVisible,
 } from "@/lib/commande";
 
 async function Step({ slug, etape }: { slug: string; etape: string }) {
   const m = await getMember();
   const c = await loadOrderContext(m.jcUserId, slug);
   if (!c) notFound();
-  const { pack, ops, stores, order, deliveries, billings, steps } = c;
+  const { pack, ops, stores, order, deliveries, billings, cadences, steps } = c;
   const storeIds = stores.map((s) => s.id);
   // Comme l'outil d'origine, chaque étape se fige une fois validée (un administrateur peut la reprendre).
-  const done = { "etape-1": steps.s1, "etape-2": deliveries.length > 0, "etape-3": billings.length > 0, recapitulatif: true }[etape] ?? true;
+  const done = { "etape-1": steps.s1, "etape-2": deliveries.length > 0, "etape-3": billings.length > 0, "etape-4": steps.s4, recapitulatif: true }[etape] ?? true;
+  const op4 = cadencedOp(ops);
+  if (etape === "etape-4" && !op4) notFound();
   const editable = m.asAdmin || (!isClosed(pack) && !done);
 
   let body: React.ReactNode;
@@ -38,9 +41,18 @@ async function Step({ slug, etape }: { slug: string; etape: string }) {
     const [companies, defaults] = await Promise.all([getCompanies(m.jcUserId), defaultBillings(order.id)]);
     body = <Step3Form slug={slug} editable={editable} companies={companies} billings={billings} defaults={defaults}
       total={order.amount_repiquage + order.amount_options} />;
+  } else if (etape === "etape-4" && op4) {
+    const s4: Step4Store[] = stores.flatMap((s) => order.lines.filter((l) => l.store_id === s.id && l.operation_id === op4.id && !l.no_order && l.qs > 0)
+      .map((l) => ({ opo_id: l.opo_id, store_id: s.id, name: s.name, qty: l.qs, pallets: pallets(l.qs, op4) })));
+    const active = s4.filter((s) => cadences.some((c) => c.opo_id === s.opo_id && c.active));
+    if (order.cad_refuse && !m.asAdmin) body = <p className="p-8 text-center text-gray-600">Vous avez refusé la livraison cadencée pour cette campagne.</p>;
+    else if (!s4.length) body = <p className="p-8 text-center text-gray-600">Aucun point de vente ne reçoit l&apos;opération {op4.name} en magasin : cette étape ne vous concerne pas.</p>;
+    else if (active.length)
+      body = <Step4Plan slug={slug} editable={editable} stores={active} weeks={deliveryWeeks(op4)} quotes={await getQuotes(active.map((s) => s.store_id))} cadences={cadences} />;
+    else body = <Step4Choose slug={slug} editable={editable} opName={op4.name} stores={s4} cadences={cadences} />;
   } else {
     const [points, companies] = await Promise.all([getPoints(storeIds), getCompanies(m.jcUserId)]);
-    body = <Recap ops={ops} stores={stores} order={order} deliveries={deliveries} billings={billings}
+    body = <Recap ops={ops} stores={stores} order={order} deliveries={deliveries} billings={billings} cadences={cadences}
       points={[...points.own, ...points.distributors]} companies={companies} printHref={`/impression/${slug}/${m.jcUserId}`} />;
   }
 

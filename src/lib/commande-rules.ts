@@ -4,6 +4,7 @@ export type Pack = {
   id: number; name: string; slug: string; description: string | null; description_step1: string | null;
   validity_start_date: string; validity_end_date: string; order_deadline: string | null;
   delivery_deadline: string | null; billing_deadline: string | null; operation_category: string | null;
+  cadenced_deliveries_deadline: string | null;
 };
 
 export type Operation = {
@@ -17,7 +18,8 @@ export type Operation = {
   /** grille dégressive : prix unitaire du premier palier dont la quantité totale est < to_value (sinon le dernier) */
   is_degressive: boolean; tiers: { to: number; price: number }[];
   /** paramètres de la catégorie (operation_category_config) */
-  has_primary: boolean; has_complementary: boolean; cfg_no_order: boolean;
+  has_primary: boolean; has_complementary: boolean; cfg_no_order: boolean; has_cadenced: boolean;
+  catalog_delivery_start_date: string | null; catalog_delivery_end_date: string | null;
   /** paramètres de l'opération */
   has_repiquage: boolean; from_hq: boolean; hq_repiquage_id: number | null; hq_repiquage: string | null; is_order_not_mandatory: boolean;
 };
@@ -34,9 +36,16 @@ export type Line = {
 export type Order = {
   id: number; is_draft: boolean; no_order_all: boolean; amount_repiquage: number; amount_options: number;
   updated_at: string | null; lines: Line[];
+  /** étape 4 : livraison cadencée refusée, montant total du devis transport */
+  cad_refuse: boolean; cad_total: number;
 };
 
-export type Steps = { s1: boolean; s2: boolean; s3: boolean; validated: boolean };
+export type Steps = { s1: boolean; s2: boolean; s3: boolean; s4: boolean; has4: boolean; validated: boolean };
+
+/** Étape 4 : magasins ayant demandé la livraison cadencée, et leurs livraisons (semaine ISO, palettes, montant). */
+export type Cadence = { opo_id: number; store_id: number; active: boolean; rows: { week: number; quantity: number; amount: number }[] };
+/** Devis transport par magasin : prix selon le nombre de palettes livrées (1, 2, 3 ; au-delà, 4 × prix unitaire de la ligne « 4 »). */
+export type Quotes = Record<number, Record<number, number>>;
 
 /** Quantités imposées par le siège : zone primaire (par opération et magasin), engagement et affectation (1re opération). */
 export type Quotas = { zp: Record<string, number>; eng: Record<number, number>; asg: Record<number, number> };
@@ -71,3 +80,42 @@ export const noOrderVisible = (cat: string | null, quotas: Quotas, storeId: numb
 
 export type Delivery = { opo_id: number; type: number; delivery_point_id: number; quantity: number };
 export type Billing = { company_id: number; amount: number };
+
+// ------------------------------------------------------------------ étape 4 : livraison cadencée (OrderPackCalculateService d'origine)
+/** Opération de la campagne qui propose la livraison cadencée (la première) : case cochée sur l'opération et dans sa catégorie, comme l'outil d'origine. */
+export const cadencedOp = (ops: Operation[]) => ops.find((o) => o.has_cadenced) ?? null;
+
+/** Nombre de palettes : quantité ÷ colisage ÷ colis par palette, arrondi au-dessus. */
+export const pallets = (qty: number, o: Pick<Operation, "nb_by_package" | "nb_by_pallet">) =>
+  o.nb_by_package && o.nb_by_pallet ? Math.ceil(qty / o.nb_by_package / o.nb_by_pallet) : 0;
+
+const isoWeek = (d: Date) => {
+  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  return Math.ceil(((t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7);
+};
+const fr = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
+
+/** Semaines de livraison possibles : de la date de début à la date de fin de livraison des catalogues, semaine par semaine. */
+export function deliveryWeeks(o: Pick<Operation, "catalog_delivery_start_date" | "catalog_delivery_end_date">) {
+  if (!o.catalog_delivery_start_date || !o.catalog_delivery_end_date) return [];
+  const start = new Date(o.catalog_delivery_start_date + "T00:00:00Z"), end = new Date(o.catalog_delivery_end_date + "T00:00:00Z");
+  const weeks: { week: number; label: string }[] = [];
+  const add = (d: Date) => {
+    const w = isoWeek(d);
+    if (weeks.some((x) => x.week === w)) return;
+    const mon = new Date(d); mon.setUTCDate(d.getUTCDate() - ((d.getUTCDay() || 7) - 1));
+    const sun = new Date(mon); sun.setUTCDate(mon.getUTCDate() + 6);
+    weeks.push({ week: w, label: `Semaine ${w} : du ${fr(mon)} au ${fr(sun)}` });
+  };
+  for (const d = new Date(start); d < end; d.setUTCDate(d.getUTCDate() + 7)) add(d);
+  add(end);
+  return weeks;
+}
+
+/** Montant d'une livraison : gratuite la première semaine possible ; sinon selon le devis du magasin (0 sans devis). */
+export const deliveryAmount = (quote: Record<number, number> | undefined, qty: number, week: number, firstWeek: number) => {
+  if (!qty || !quote || week === firstWeek) return 0;
+  if (qty >= 4) return quote[4] != null ? qty * Number(quote[4]) : 0;
+  return Number(quote[qty] ?? 0);
+};

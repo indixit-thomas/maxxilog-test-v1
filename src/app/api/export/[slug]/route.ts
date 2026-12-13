@@ -30,7 +30,9 @@ export async function GET(req: Request, ctx: RouteContext<"/api/export/[slug]">)
     let rows: Record<string, unknown>[];
     if (etape === "2") rows = f.members.flatMap((m) => m.deliveries.map((d) => ({ ...base(m), "Opération": d.op, Type: d.type, "Lieu de livraison": d.point, "Quantité": d.quantity })));
     else if (etape === "3") rows = f.members.flatMap((m) => m.billings.map((b) => ({ ...base(m), "Société": b.company, Montant: b.amount })));
-    else if (etape === "6") rows = f.members.map((m) => ({ ...base(m), "Étape 1": stepLabel(m, m.steps.s1), "Étape 2": stepLabel(m, m.steps.s2), "Étape 3": stepLabel(m, m.steps.s3) }));
+    else if (etape === "4") rows = f.members.flatMap((m) => m.order?.cad_refuse ? [{ ...base(m), "Point de vente": "", Semaine: "Refusée", Palettes: "", Montant: "" }]
+      : m.cadences.flatMap((c) => c.rows.map((r) => ({ ...base(m), "Point de vente": c.store, Semaine: String(r.week), Palettes: String(r.quantity), Montant: r.amount.toFixed(2).replace(".", ",") }))));
+    else if (etape === "6") rows = f.members.map((m) => ({ ...base(m), "Étape 1": stepLabel(m, m.steps.s1), "Étape 2": stepLabel(m, m.steps.s2), "Étape 3": stepLabel(m, m.steps.s3), "Étape 4": m.steps.has4 ? stepLabel(m, m.steps.s4) : "" }));
     else rows = f.members.map((m) => ({ ...base(m), "Quantité magasin": m.qs, "Quantité zone primaire": m.qp, "Quantité zone complémentaire": m.qo,
       "Montant HT": m.amount, Statut: status1(m), "Dernière modification": m.updated_at }));
     return new Response(toCsv(rows), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${slug}-etape${etape}.csv"` } });

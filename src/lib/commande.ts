@@ -2,11 +2,11 @@ import "server-only";
 import { q, today } from "./jc";
 
 export * from "./commande-rules";
-import type { Billing, Delivery, Operation, Order, Pack, Quotas, Repiquage, Store, Steps, Line } from "./commande-rules";
+import { cadencedOp, type Billing, type Cadence, type Delivery, type Operation, type Order, type Pack, type Quotas, type Quotes, type Repiquage, type Store, type Steps, type Line } from "./commande-rules";
 
 // ------------------------------------------------------------------ lecture
 const PACK_COLS = `p.id, p.name, p.slug, p.description, p.description_step1, p.validity_start_date, p.validity_end_date,
-  p.order_deadline, p.delivery_deadline, p.billing_deadline, p.operation_category`;
+  p.order_deadline, p.delivery_deadline, p.billing_deadline, p.operation_category, p.cadenced_deliveries_deadline`;
 
 /** Campagnes proposées à l'adhérent (ouvertes = date du jour dans la période de validité). */
 export async function getMemberPacks(uid: number) {
@@ -36,7 +36,8 @@ export async function getOperations(packId: number) {
             coalesce((select json_agg(json_build_object('to', d.to_value, 'price', d.price) order by d.id)
                         from jc.operation_price_decreasing d where d.operation_price_simple_id = ps.id), '[]') tiers,
             coalesce(c.is_primary_area, false) has_primary, coalesce(c.complementary_quantity, false) has_complementary,
-            coalesce(c.is_order_not_mandatory, false) cfg_no_order,
+            coalesce(c.is_order_not_mandatory, false) cfg_no_order, (coalesce(o.has_cadenced_deliveries, false) and coalesce(c.has_cadenced_deliveries, false)) has_cadenced,
+            o.catalog_delivery_start_date, o.catalog_delivery_end_date,
             coalesce(o.has_repiquage, false) has_repiquage, coalesce(o.is_repiquage_from_hq, false) from_hq,
             o.repiquage_id hq_repiquage_id, r.name hq_repiquage, coalesce(o.is_order_not_mandatory, false) is_order_not_mandatory
        from jc.operation_packs op join jc.operations o on o.id = op.operation_id
@@ -92,7 +93,8 @@ export async function getQuotas(ops: Operation[], storeIds: number[]): Promise<Q
 export async function getOrder(uid: number, packId: number): Promise<Order | null> {
   const [o] = await q<Omit<Order, "lines">>(
     `select id, is_draft, no_order_all, coalesce(amount_repiquage, 0) amount_repiquage, coalesce(amount_options, 0) amount_options,
-            to_char(updated_at, 'DD/MM/YYYY HH24:MI') updated_at
+            to_char(updated_at, 'DD/MM/YYYY HH24:MI') updated_at,
+            coalesce(cadenced_deliveries_refuse, false) cad_refuse, coalesce(cadenced_delivery_total_amount, 0) cad_total
        from jc.order_pack where user_id = $1 and pack_id = $2 order by id desc limit 1`, [uid, packId]);
   if (!o) return null;
   const lines = await q<Line>(
@@ -111,6 +113,26 @@ async function getDeliveries(orderId: number) {
     `select d.order_pack_operation_id opo_id, d.type, d.delivery_point_id, d.quantity
        from jc.order_pack_delivery d join jc.order_pack_operation opo on opo.id = d.order_pack_operation_id
       where opo.order_pack_id = $1`, [orderId]);
+}
+
+async function getCadences(orderId: number) {
+  return q<Cadence>(
+    `select cds.order_pack_operation_id opo_id, s.store_id, cds.activate_cadenced_deliveries active,
+            coalesce((select json_agg(json_build_object('week', cd.week, 'quantity', cd.quantity, 'amount', coalesce(cd.amount, 0)) order by cd.id)
+                        from jc.order_pack_cadenced_delivery cd where cd.order_pack_cadenced_deliveries_id = cds.id), '[]') "rows"
+       from jc.order_pack_cadenced_deliveries cds join jc.order_pack_operation opo on opo.id = cds.order_pack_operation_id
+       join jc.order_pack_store s on s.id = opo.order_pack_store_id
+      where opo.order_pack_id = $1 order by cds.id`, [orderId]);
+}
+
+/** Devis transport des magasins : prix par nombre de palettes. */
+export async function getQuotes(storeIds: number[]): Promise<Quotes> {
+  const rows = await q<{ store_id: number; quantity: number; price: number }>(
+    `select q.store_id, qq.quantity, qq.price from jc.delivery_quote q join jc.delivery_quote_quantity qq on qq.delivery_quote_id = q.id
+      where q.store_id = any($1::bigint[])`, [storeIds]);
+  const out: Quotes = {};
+  for (const r of rows) (out[r.store_id] ??= {})[Number(r.quantity)] = Number(r.price);
+  return out;
 }
 
 async function getBillings(orderId: number) {
@@ -155,13 +177,15 @@ export async function getCompanies(uid: number) {
       where c.is_active order by c.name`, [uid]);
 }
 
-/** Étapes terminées, comme l'outil d'origine : 1 = quantités validées, 2 et 3 = choix enregistrés. */
-export function stepStatus(order: Order | null, deliveries: Delivery[], billings: Billing[]): Steps {
-  if (!order) return { s1: false, s2: false, s3: false, validated: false };
+/** Étapes terminées, comme l'outil d'origine : 1 = quantités validées, 2 et 3 = choix enregistrés,
+ *  4 = livraison cadencée refusée ou devis validé (seulement si une opération la propose). */
+export function stepStatus(order: Order | null, deliveries: Delivery[], billings: Billing[], has4 = false, cadences: Cadence[] = []): Steps {
+  if (!order) return { s1: false, s2: false, s3: false, s4: false, has4, validated: false };
   const s1 = !order.is_draft;
   const s2 = s1 && (order.no_order_all || deliveries.length > 0);
   const s3 = s1 && (order.no_order_all || billings.length > 0);
-  return { s1, s2, s3, validated: s1 && s2 && s3 };
+  const s4 = s1 && (!has4 || order.no_order_all || order.cad_refuse || cadences.some((c) => c.rows.length > 0));
+  return { s1, s2, s3, s4, has4, validated: s1 && s2 && s3 && s4 };
 }
 
 /** Montant par défaut de chaque société : somme des montants de ses magasins dans la commande. */
@@ -179,8 +203,10 @@ export async function loadOrderContext(uid: number, slug: string) {
   const pack = await getMemberPack(uid, slug);
   if (!pack) return null;
   const [ops, stores, order] = await Promise.all([getOperations(pack.id), getStores(uid), getOrder(uid, pack.id)]);
-  const [deliveries, billings] = order ? await Promise.all([getDeliveries(order.id), getBillings(order.id)]) : [[], []];
-  return { pack, ops, stores, order, deliveries, billings, steps: stepStatus(order, deliveries, billings) };
+  const [deliveries, billings, cadences] = order
+    ? await Promise.all([getDeliveries(order.id), getBillings(order.id), getCadences(order.id)]) : [[], [], []];
+  const has4 = cadencedOp(ops) !== null;
+  return { pack, ops, stores, order, deliveries, billings, cadences, steps: stepStatus(order, deliveries, billings, has4, cadences) };
 }
 
 // ------------------------------------------------------------------ informations adhérent

@@ -1,11 +1,11 @@
 import { fmtNum } from "@/components/ui";
-import type { Billing, Delivery, Line, Operation, Order, Store } from "@/lib/commande-rules";
+import type { Billing, Cadence, Delivery, Line, Operation, Order, Store } from "@/lib/commande-rules";
 
 const eur = (n: number) => n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/ | /g, " ") + " €";
 const TYPES: Record<number, string> = { 1: "Magasin", 2: "Zone primaire", 3: "Zone complémentaire" };
 
-export function Recap({ ops, stores, order, deliveries, billings, points, companies, printHref }: {
-  printHref?: string; ops: Operation[]; stores: Store[]; order: Order; deliveries: Delivery[];
+export function Recap({ ops, stores, order, deliveries, billings, points, companies, printHref, cadences = [] }: {
+  printHref?: string; cadences?: Cadence[]; ops: Operation[]; stores: Store[]; order: Order; deliveries: Delivery[];
   billings: Billing[]; points: { id: number; name: string }[]; companies: { id: number; name: string }[];
 }) {
   const active = (l: Line) => !l.no_order && l.qs + l.qp + l.qo > 0;
@@ -50,6 +50,24 @@ export function Recap({ ops, stores, order, deliveries, billings, points, compan
             }))}
           </tbody>
         </table>
+      )}
+      {ops.some((o) => o.has_cadenced) && !order.no_order_all && (
+        <div className="mt-6">
+          <p className="mb-2 font-semibold">Livraison cadencée</p>
+          {order.cad_refuse ? <p className="text-gray-600">Livraison cadencée refusée.</p>
+            : !cadences.some((c) => c.rows.length) ? <p className="text-gray-500">–</p>
+            : cadences.filter((c) => c.rows.length).map((c) => (
+              <div key={c.opo_id} className="mb-2">
+                <p>{stores.find((s) => s.id === c.store_id)?.name}</p>
+                {c.rows.map((r, i) => (
+                  <p key={i} className="flex max-w-[520px] justify-between border-b border-gray-100 py-1 pl-4 text-gray-700">
+                    <span>Semaine {r.week} : {r.quantity} palette(s)</span><span>{eur(r.amount)}</span>
+                  </p>
+                ))}
+              </div>
+            ))}
+          {order.cad_total > 0 && <p className="mt-2 font-semibold">Devis transport : {eur(order.cad_total)} HT (facturé directement par Maxxilog)</p>}
+        </div>
       )}
       <div className="mt-6 grid gap-6 md:grid-cols-2">
         <div>

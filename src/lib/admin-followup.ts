@@ -1,7 +1,7 @@
 import "server-only";
 import { requireAdmin } from "./auth";
 import { q } from "./jc";
-import { getOperations, stepStatus, type Billing, type Delivery, type Line, type Order, type Pack, type Steps, type Store } from "./commande";
+import { cadencedOp, getOperations, stepStatus, type Billing, type Cadence, type Delivery, type Line, type Order, type Pack, type Steps, type Store } from "./commande";
 
 export type MemberFollowup = {
   user_id: number; civility: string | null; name: string; surnames: string; code: string; email: string | null; phone: string | null; mobile: string | null; version: string | null;
@@ -9,6 +9,7 @@ export type MemberFollowup = {
   contact: { email: string | null; sms: string | null };
   stores: string; pack_slug: string;
   deliveries: (Delivery & { point: string; op: string })[]; billings: (Billing & { company: string })[]; order: Order | null; steps: Steps;
+  cadences: (Cadence & { store: string })[];
   /** quantités et montant de l'opération suivie */
   qs: number; qp: number; qo: number; amount: number; updated_at: string | null;
 };
@@ -40,7 +41,7 @@ export async function loadFollowup(slug: string, packId?: number) {
   if (!op) return null;
   const [pack] = await q<Pack>(
     `select p.id, p.name, p.slug, p.description, p.description_step1, p.validity_start_date, p.validity_end_date, p.order_deadline,
-            p.delivery_deadline, p.billing_deadline, p.operation_category
+            p.delivery_deadline, p.billing_deadline, p.operation_category, p.cadenced_deliveries_deadline
        from jc.pack p join jc.operation_packs op on op.pack_id = p.id where op.operation_id = $1 and ($2::bigint is null or p.id = $2)
       order by p.id desc limit 1`, [op.id, packId ?? null]);
   if (!pack) return { op, pack: null, members: [] as MemberFollowup[] };
@@ -57,7 +58,8 @@ export async function loadFollowup(slug: string, packId?: number) {
       where s.is_active and uc.user_id = any($1::bigint[]) order by s.name`, [members.map((m) => m.id)]);
   const orders = await q<Omit<Order, "lines"> & { user_id: number }>(
     `select distinct on (user_id) id, user_id, is_draft, no_order_all, coalesce(amount_repiquage, 0) amount_repiquage,
-            coalesce(amount_options, 0) amount_options, to_char(updated_at, 'DD/MM/YYYY HH24:MI') updated_at
+            coalesce(amount_options, 0) amount_options, to_char(updated_at, 'DD/MM/YYYY HH24:MI') updated_at,
+            coalesce(cadenced_deliveries_refuse, false) cad_refuse, coalesce(cadenced_delivery_total_amount, 0) cad_total
        from jc.order_pack where pack_id = $1 order by user_id, id desc`, [pack.id]);
   const orderIds = orders.map((o) => o.id);
   const lines = await q<Line & { order_id: number }>(
@@ -76,16 +78,26 @@ export async function loadFollowup(slug: string, packId?: number) {
     `select b.order_pack_id order_id, b.company_id, b.amount, c.name company from jc.order_pack_billing b join jc.companies c on c.id = b.company_id
       where b.order_pack_id = any($1::bigint[])`, [orderIds]);
 
+  const cadences = await q<Cadence & { order_id: number; store: string }>(
+    `select opo.order_pack_id order_id, cds.order_pack_operation_id opo_id, s.store_id, st.name store, cds.activate_cadenced_deliveries active,
+            coalesce((select json_agg(json_build_object('week', cd.week, 'quantity', cd.quantity, 'amount', coalesce(cd.amount, 0)) order by cd.id)
+                        from jc.order_pack_cadenced_delivery cd where cd.order_pack_cadenced_deliveries_id = cds.id), '[]') "rows"
+       from jc.order_pack_cadenced_deliveries cds join jc.order_pack_operation opo on opo.id = cds.order_pack_operation_id
+       join jc.order_pack_store s on s.id = opo.order_pack_store_id join jc.stores st on st.id = s.store_id
+      where opo.order_pack_id = any($1::bigint[]) order by cds.id`, [orderIds]);
+  const has4 = cadencedOp(ops) !== null;
+
   const rows: MemberFollowup[] = members.map((m) => {
     const o = orders.find((x) => x.user_id === m.id);
     const order: Order | null = o ? { ...o, lines: lines.filter((l) => l.order_id === o.id) } : null;
     const myStores = stores.filter((s) => s.user_id === m.id);
     const myDel = deliveries.filter((d) => d.order_id === o?.id), myBill = billings.filter((b) => b.order_id === o?.id);
-    const steps = stepStatus(order, myDel, myBill);
+    const myCad = cadences.filter((c) => c.order_id === o?.id);
+    const steps = stepStatus(order, myDel, myBill, has4, myCad);
     const mine = order?.lines.filter((l) => l.operation_id === op.id && !l.no_order) ?? [];
     return {
       user_id: m.id, civility: m.civility, name: m.name, surnames: m.surnames, code: m.code, email: m.email, phone: m.phone, mobile: m.mobile, version: m.version,
-      contact: { email: m.c_email, sms: m.c_sms }, pack_slug: pack.slug, deliveries: myDel, billings: myBill,
+      contact: { email: m.c_email, sms: m.c_sms }, pack_slug: pack.slug, deliveries: myDel, billings: myBill, cadences: myCad,
       stores: myStores.map((s) => `${s.name}${s.zip_code ? ` (${s.zip_code.slice(0, 2)})` : ""}`).join(", "),
       order, steps, updated_at: o?.updated_at ?? null,
       qs: mine.reduce((a, l) => a + l.qs, 0), qp: mine.reduce((a, l) => a + l.qp, 0), qo: mine.reduce((a, l) => a + l.qo, 0),

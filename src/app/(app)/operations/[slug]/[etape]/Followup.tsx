@@ -7,8 +7,8 @@ import { applyGroupAction } from "./actions";
 
 export type Row = {
   user_id: number; adherent: string; stores: string; email: string | null; phone: string | null; mobile: string | null; pack_slug: string;
-  qs: number; qp: number; qo: number; amount: number; status: string; s1: string; s2: string; s3: string; done: boolean;
-  deliveries: string[]; billings: string[]; updated_at: string | null;
+  qs: number; qp: number; qo: number; amount: number; status: string; s1: string; s2: string; s3: string; s4: string; done: boolean;
+  deliveries: string[]; billings: string[]; cadences: string[]; cad_total: number; updated_at: string | null;
 };
 
 const n = (v: number) => v.toLocaleString("fr-FR");
@@ -101,6 +101,19 @@ export function Step3({ rows }: { rows: Row[] }) {
         cells: [r.adherent, r.stores, eur(r.amount),
           <ul key="b" className="space-y-1">{r.billings.map((d, i) => <li key={i}>{d}</li>)}</ul>, r.s3,
           <span key="e" className="flex justify-center text-[20px]"><ActAs uid={r.user_id} next={`/espace/campagnes/${r.pack_slug}/etape-3`} title="Modifier la facturation"><FaPencilAlt /></ActAs></span>],
+      }))} />
+  );
+}
+
+export function Step4({ rows }: { rows: Row[] }) {
+  return (
+    <DataTable defaultSort={null}
+      cols={[{ label: "Adhérent" }, { label: "Magasins" }, { label: "Livraisons cadencées" }, { label: "Devis transport" }, { label: "Statut" }, { label: "Actions", sortable: false }]}
+      rows={rows.map((r) => ({
+        key: r.user_id, search: `${r.adherent} ${r.stores} ${r.cadences.join(" ")} ${r.s4}`, sort: [r.adherent, r.stores, "", r.cad_total, r.s4, ""],
+        cells: [r.adherent, r.stores, <ul key="c" className="space-y-1">{r.cadences.map((d, i) => <li key={i}>{d}</li>)}</ul>,
+          r.cad_total ? eur(r.cad_total) : "–", r.s4,
+          <span key="e" className="flex justify-center text-[20px]"><ActAs uid={r.user_id} next={`/espace/campagnes/${r.pack_slug}/etape-4`} title="Modifier la livraison cadencée"><FaPencilAlt /></ActAs></span>],
       }))} />
   );
 }
