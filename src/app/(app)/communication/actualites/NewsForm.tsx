@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { Alert } from "@/components/orig/Flash";
-import { Editor } from "../Editor";
+import { RichText as Editor } from "@/components/RichText";
 import { Audience, Check } from "../ClientParts";
 import { saveNews, type NewsState } from "./actions";
 

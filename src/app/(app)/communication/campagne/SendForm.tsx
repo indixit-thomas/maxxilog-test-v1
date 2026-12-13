@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useState } from "react";
 import { Alert } from "@/components/orig/Flash";
-import { Editor } from "../Editor";
+import { RichText as Editor } from "@/components/RichText";
 import { sendBulk } from "@/lib/communication-actions";
 import { Check } from "../ClientParts";
 

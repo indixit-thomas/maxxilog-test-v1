@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { Alert } from "@/components/orig/Flash";
 import { DataTable } from "@/components/DataTable";
-import { Editor } from "./Editor";
+import { RichText as Editor } from "@/components/RichText";
 import { sendGroupMail, type GroupMailState } from "./actions";
 
 type Member = { id: number; label: string; sort: string; stores: string };
@@ -21,7 +21,7 @@ export function GroupMailForm({ members }: { members: Member[] }) {
       </div>
       <div className="form-group row">
         <label className="col-sm-12 form-control-label">Contenu</label>
-        <div className="col-sm-12"><Editor name="content" /></div>
+        <div className="col-sm-12"><Editor name="content" height={200} /></div>
       </div>
       <div className="form-group row">
         <label className="col-sm-12 form-control-label">Liste des membres</label>

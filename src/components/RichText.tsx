@@ -55,7 +55,7 @@ function Palette({ apply }: { apply: (c: string) => void }) {
   );
 }
 
-export function RichText({ name, defaultValue = "" }: { name: string; defaultValue?: string }) {
+export function RichText({ name, defaultValue = "", height = 60 }: { name: string; defaultValue?: string; height?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const [html, setHtml] = useState(defaultValue);
@@ -163,9 +163,9 @@ export function RichText({ name, defaultValue = "" }: { name: string; defaultVal
       </div>
       <div className="note-editing-area">
         {code
-          ? <textarea className="note-codable" aria-multiline="true" value={html} onChange={(e) => setHtml(e.target.value)} style={{ display: "block", minHeight: 100 }} />
+          ? <textarea className="note-codable" aria-multiline="true" value={html} onChange={(e) => setHtml(e.target.value)} style={{ display: "block", minHeight: height }} />
           : <div ref={ref} className="note-editable card-block" role="textbox" aria-multiline="true" contentEditable suppressContentEditableWarning
-              style={{ minHeight: 60 }} dangerouslySetInnerHTML={{ __html: seed }} onInput={sync} onBlur={sync} />}
+              style={{ minHeight: height }} dangerouslySetInnerHTML={{ __html: seed }} onInput={sync} onBlur={sync} />}
       </div>
       <output className="note-status-output" aria-live="polite" />
       <div className="note-statusbar" role="status">

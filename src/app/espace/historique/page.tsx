@@ -82,7 +82,7 @@ async function PackBlock({ p }: { p: ClosedPack }) {
         <div className="row">
           <div className="col-md-6 description">
             <h4>Description de la {p.name}</h4>
-            <p dangerouslySetInnerHTML={{ __html: sanitizeHtml(p.description ?? "") }} />
+            <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(p.description ?? "") }} />
           </div>
           <div className="col-md-6 pdf" />
         </div>

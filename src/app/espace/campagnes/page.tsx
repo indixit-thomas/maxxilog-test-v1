@@ -27,7 +27,7 @@ async function PackBlock({ uid, slug }: { uid: number; slug: string }) {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {o.image && <img className="img-responsive img-op" src={visualUrl(o.image)!} alt={`Opération ${o.name}`} />}
                 <h5>{o.name}</h5>
-                <p dangerouslySetInnerHTML={{ __html: sanitizeHtml(o.description ?? "") }} />
+                <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(o.description ?? "") }} />
                 {o.catalog_validity_start_date && <p>Valide du {fmtDate(o.catalog_validity_start_date)} au {fmtDate(o.catalog_validity_end_date)}</p>}
               </div>
             ))}
@@ -40,7 +40,7 @@ async function PackBlock({ uid, slug }: { uid: number; slug: string }) {
         <div className="row">
           <div className="col-md-6 description">
             <h4>Description de la {pack.name}</h4>
-            <p dangerouslySetInnerHTML={{ __html: sanitizeHtml(pack.description ?? "") }} />
+            <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(pack.description ?? "") }} />
           </div>
           <div className="col-md-6 pdf" />
         </div>
