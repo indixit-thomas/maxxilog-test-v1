@@ -1,30 +1,32 @@
 import { Suspense } from "react";
-import Link from "next/link";
-import { FaPowerOff } from "react-icons/fa";
-import { Sidebar } from "@/components/Sidebar";
-import { Footer } from "@/components/ui";
 import { redirect } from "next/navigation";
+import { AdminAside } from "@/components/orig/AdminAside";
+import { OrigShell } from "@/components/orig/OrigShell";
 import { getCurrentUser } from "@/lib/auth";
-import { logout } from "@/lib/auth-actions";
 
-async function Greeting() {
+async function user() {
   const u = await getCurrentUser();
   if (u.role === "adherent") redirect("/espace"); // l'administration est réservée aux administrateurs
-  const civ = u.civilite === "Madame" ? "Mme" : "M.";
-  return <Link href="/mon-compte" className="hover:underline">Bonjour {civ}<br />{u.prenom}<br />{u.nom}</Link>;
+  return { ...u, civ: u.civilite === "Madame" ? "Mme" : "M." };
 }
+
+async function AsideGreeting() {
+  const u = await user();
+  return <>Bonjour {u.civ}<br />{u.prenom}<br />{u.nom}</>;
+}
+
+async function HeaderGreeting() {
+  const u = await user();
+  return <>Bonjour {u.civilite} {u.prenom} {u.nom}</>;
+}
+
+const logout = <a href="/deconnexion"><i className="fa fa-power-off" aria-hidden="true" /> <span className="nav-text">Déconnexion</span></a>;
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
-    <div id="top">
-      <Sidebar
-        greeting={<Suspense fallback={<span>Bonjour</span>}><Greeting /></Suspense>}
-        logout={<form action={logout}><button className="flex w-full items-center gap-3 px-4 py-4 text-[14px] hover:bg-white/10"><FaPowerOff /> Déconnexion</button></form>}
-      />
-      <main className="ml-[240px] min-h-screen pt-6 pr-6">
-        {children}
-        <Footer />
-      </main>
-    </div>
+    <OrigShell aside={<AdminAside greeting={<Suspense fallback="Bonjour"><AsideGreeting /></Suspense>} logout={logout} />}
+      greeting={<Suspense fallback="Bonjour"><HeaderGreeting /></Suspense>}>
+      {children}
+    </OrigShell>
   );
 }

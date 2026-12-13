@@ -24,6 +24,13 @@ export type Entity = {
   noTimestamps?: boolean;
   /** filtre des lignes de la table (SQL sur l'alias t) */
   where?: string;
+  /** liste, comme l'écran d'origine : titre, colonnes (clé de ligne), libellés des liens d'en-tête */
+  list: {
+    h1: string; h2: string; cols: { label: string; key: string; kind?: "bool" | "switch" | "html" | "price" }[];
+    add?: string; exportLabel?: string; importLabel?: string; icon: "fa-search" | "fa-edit" | "fa-pencil";
+    /** mise en page « bandeau + bouton » (options, types d'options) au lieu de l'encadré à en-tête */
+    band?: boolean;
+  };
 };
 const keyOf = (e: Entity) => e.key ?? "code";
 const hasActive = (e: Entity) => e.fields.some((f) => f.name === "is_active");
@@ -42,9 +49,14 @@ const ENTITIES: Record<string, Entity> = {
     ],
     extra: [
       { key: "nb_stores", label: "Magasins", sql: "(select count(*) from jc.stores s where s.company_id = t.id and s.is_active)" },
+      { key: "zone", label: "Zone géographique", sql: "(select x.label from jc.country x where x.id = t.country_id)" },
+      { key: "referent", label: "Référent", sql: `coalesce((select u.adherent_code || ' - ' || u.name || ' ' || u.surnames from jc."user" u where u.id = t.referent_id), '-')` },
       { key: "members", label: "Adhérents", sql: `(select string_agg(u.name || ' ' || u.surnames, ', ') from jc.user_company uc join jc."user" u on u.id = uc.user_id where uc.company_id = t.id)` },
     ],
     defaults: { origin: 0, is_active: true },
+    list: { h1: "Gestion des sociétés", h2: "Gestion des sociétés", icon: "fa-search", add: "Ajouter une société", exportLabel: "Export des sociétés", importLabel: "Import - Mise à jour des sociétés",
+      cols: [{ label: "Id société", key: "code" }, { label: "Siren", key: "siren" }, { label: "Nom", key: "name" }, { label: "Zone géographique", key: "zone" },
+        { label: "Référent", key: "referent" }, { label: "Actif", key: "is_active", kind: "bool" }] },
   },
   magasins: {
     slug: "magasins", table: "stores", title: "Gestion des magasins", singular: "un magasin",
@@ -63,8 +75,11 @@ const ENTITIES: Record<string, Entity> = {
       { name: "is_active", label: "Actif", type: "bool" },
       { name: "comment", label: "Commentaire", type: "textarea" },
     ],
-    extra: [{ key: "company", label: "Société", sql: "(select c.name from jc.companies c where c.id = t.company_id)" }],
+    extra: [{ key: "company", label: "Société", sql: "(select c.name from jc.companies c where c.id = t.company_id)" }, { key: "fax_list", label: "Fax", sql: "t.fax" }],
     defaults: { origin: 0, utc: "UTC+1", old_code: "", is_active: true, is_main: false, siret: "", phone_number: "" },
+    list: { h1: "Gestion des magasins", h2: "Gestion des magasins", icon: "fa-search", add: "Ajouter un magasin", exportLabel: "Export des magasins", importLabel: "Import - Mise à jour des magasins",
+      cols: [{ label: "Code", key: "code" }, { label: "Siret", key: "siret" }, { label: "Dénomination", key: "name" }, { label: "Adresse", key: "address" },
+        { label: "Code postal", key: "zip_code" }, { label: "Ville", key: "city" }, { label: "Téléphone", key: "phone_number" }, { label: "Fax", key: "fax_list" }] },
   },
   "points-de-livraison": {
     slug: "points-de-livraison", table: "delivery_points", title: "Gestion des points de livraison", singular: "un point de livraison",
@@ -85,9 +100,14 @@ const ENTITIES: Record<string, Entity> = {
     extra: [
       { key: "type", label: "Type", sql: "(select label from jc.delivery_point_type x where x.id = t.delivery_point_type_id)" },
       { key: "store_codes", label: "Magasins", sql: "(select string_agg(s.code, ' ' order by s.code) from jc.delivery_point_store l join jc.stores s on s.id = l.store_id where l.delivery_point_id = t.id)" },
+      { key: "store_names", label: "Magasins concernés", sql: "(select string_agg(s.name, ', ' order by s.name) from jc.delivery_point_store l join jc.stores s on s.id = l.store_id where l.delivery_point_id = t.id)" },
     ],
     storeLink: { table: "delivery_point_store", col: "delivery_point_id" },
     defaults: { origin: 0, is_active: true, pdl_company: "" },
+    list: { h1: "Gestion des points de livraison", h2: "Liste des points de livraison", icon: "fa-edit", add: "Ajouter un point de livraison", exportLabel: "Export des points de livraison",
+      importLabel: "Import - Mise à jour des points de livraison",
+      cols: [{ label: "Type", key: "type" }, { label: "Nom du PDL", key: "name" }, { label: "Magasins concernés", key: "store_names" }, { label: "Adresse", key: "address" },
+        { label: "CP", key: "zip_code" }, { label: "Ville", key: "city" }] },
   },
   repiquages: {
     slug: "repiquages", table: "repiquages", title: "Gestion des repiquages", singular: "un repiquage",
@@ -102,9 +122,13 @@ const ENTITIES: Record<string, Entity> = {
     extra: [
       { key: "type", label: "Type", sql: "(select name from jc.repiquage_types x where x.id = t.repiquage_type_id)" },
       { key: "store_codes", label: "Magasins", sql: "(select string_agg(s.code, ' ' order by s.code) from jc.repiquages_stores l join jc.stores s on s.id = l.store_id where l.repiquage_id = t.id)" },
+      { key: "store_names", label: "Magasins concernés", sql: "case when t.is_for_all then '' else (select string_agg(s.name, ' - ' order by s.name) from jc.repiquages_stores l join jc.stores s on s.id = l.store_id where l.repiquage_id = t.id) end" },
     ],
     storeLink: { table: "repiquages_stores", col: "repiquage_id" },
     defaults: { origin: 0, is_active: true, is_for_all: false },
+    list: { h1: "Gestion des repiquages", h2: "Liste des repiquages", icon: "fa-edit", add: "Ajouter un repiquage", exportLabel: "Export des repiquages", importLabel: "Import - Mise à jour des repiquages",
+      cols: [{ label: "Code repiquage", key: "code" }, { label: "Nom repiquage", key: "name" }, { label: "Pour tous les Magasins", key: "is_for_all", kind: "bool" },
+        { label: "Magasins concernés", key: "store_names" }, { label: "Actif", key: "is_active", kind: "switch" }] },
   },
   "contacts-externes": {
     slug: "contacts-externes", table: "\"user\"", title: "Liste des contacts externes", singular: "un contact externe", key: "username",
@@ -127,10 +151,16 @@ const ENTITIES: Record<string, Entity> = {
     ],
     extra: [
       { key: "civ", label: "Civilité", sql: "(select c.short_label from jc.civility c where c.id = t.civility_id)" },
-      { key: "role", label: "Rôle", sql: `case when t.roles like '%ROLE_PRINTER%' then 'Imprimeur' when t.roles like '%ROLE_GENERALSERVICE%' then 'Services généraux' else 'Administrateur' end` },
+      { key: "company", label: "Société", sql: `(select string_agg(c.name, ', ') from jc.user_company uc join jc.companies c on c.id = uc.company_id where uc.user_id = t.id)` },
+      { key: "role", label: "Rôle", sql: `case when t.roles like '%ROLE_PRINTER%' then 'Imprimeur' when t.roles like '%ROLE_GENERALSERVICE%' then 'Services généraux' else 'Super administrateur' end` },
     ],
     // Contact sans accès à la plateforme : mot de passe inutilisable (les accès sont gérés dans « Comptes d'accès »)
     defaults: { origin: 1, password: "!", is_referent: false, is_can_order: false, is_active: true, accept_email: true, accept_sms: false },
+    list: { h1: "Gestion des contacts externes", h2: "Liste des contacts externes", icon: "fa-edit", add: "Ajouter un contact externe", exportLabel: "Export des contacts externes",
+      importLabel: "Import - Mise à jour des contacts externes",
+      cols: [{ label: "Droits", key: "role" }, { label: "Société", key: "company" }, { label: "Nom", key: "name" }, { label: "Prénom", key: "surnames" }, { label: "Email", key: "email" },
+        { label: "Tel", key: "phone_number" }, { label: "Port", key: "cellphone" }, { label: "Fax", key: "fax" }, { label: "Identifiant", key: "username" },
+        { label: "Comm Mail", key: "accept_email", kind: "switch" }, { label: "Comm SMS", key: "accept_sms", kind: "switch" }, { label: "Actif", key: "is_active", kind: "switch" }] },
   },
   options: {
     slug: "options", table: "options", title: "Gestion des options", singular: "une option", key: "slug", noTimestamps: true,
@@ -146,12 +176,17 @@ const ENTITIES: Record<string, Entity> = {
     ],
     extra: [{ key: "cat", label: "Catégorie", sql: "(select c.name from jc.option_category c where c.id = t.option_category_id)" }],
     defaults: { is_active: true, has_yes_no: false, is_quantity_required: false },
+    list: { h1: "Gestion des options", h2: "Options des opérations", icon: "fa-pencil", add: "Ajouter une option", band: true,
+      cols: [{ label: "Nom", key: "name" }, { label: "Slug", key: "slug" }, { label: "Type d'option", key: "cat" }, { label: "Description", key: "description", kind: "html" },
+        { label: "Prix € HT/ex", key: "price", kind: "price" }, { label: "Oui/Non ?", key: "has_yes_no", kind: "bool" }, { label: "Saisie de quantité ?", key: "is_quantity_required", kind: "bool" },
+        { label: "Active ?", key: "is_active", kind: "bool" }] },
   },
   "categories-options": {
     slug: "categories-options", table: "option_category", title: "Catégories d'options", singular: "une catégorie", key: "name", noTimestamps: true,
     fields: [{ name: "name", label: "Nom", type: "text", required: true }],
     extra: [{ key: "nb", label: "Options", sql: "(select count(*) from jc.options o where o.option_category_id = t.id)" }],
     defaults: {},
+    list: { h1: "Gestion des types d'options", h2: "Types d'options", icon: "fa-pencil", add: "Ajouter un type d'options", band: true, cols: [{ label: "Nom", key: "name" }] },
   },
 };
 
